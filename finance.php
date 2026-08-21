@@ -13,6 +13,81 @@ $view = $_GET['view'] ?? 'dashboard';
 $status_check = mysqli_query($conn, "SELECT status, full_name, profile_pic FROM users WHERE id = '$user_id'");
 $me = mysqli_fetch_assoc($status_check);
 if ($me['status'] !== 'Active') { session_destroy(); header("Location: login.php?error=inactive"); exit; }
+// 1. Get the User ID from Session
+$user_id = $_SESSION['user_id'] ?? 0;
+
+// 2. Fetch User Data (for Profile & Sidebar)
+$me_query = mysqli_query($conn, "SELECT * FROM users WHERE id = '$user_id'");
+$me = mysqli_fetch_assoc($me_query);
+$user = $me; // Setting both for compatibility with your code
+
+$update_error = "";
+$update_success = "";
+
+// 3. SAFE REPORT COUNT (Fix for Line 63)
+$count_query = mysqli_query($conn, "SELECT id FROM staff_reports WHERE user_id = '$user_id'");
+if ($count_query) {
+    $report_count = mysqli_num_rows($count_query);
+} else {
+    $report_count = 0; // If query fails, set to 0 instead of crashing
+}
+
+// 4. HANDLE INFORMATION UPDATE
+if (isset($_POST['update_profile'])) {
+    $full_name = mysqli_real_escape_string($conn, $_POST['full_name']);
+    $email = mysqli_real_escape_string($conn, $_POST['email']);
+    $phone = mysqli_real_escape_string($conn, $_POST['phone']);
+
+    $update = "UPDATE users SET full_name = '$full_name', email = '$email', phone = '$phone' WHERE id = '$user_id'";
+    if (mysqli_query($conn, $update)) {
+        $update_success = "Profile updated successfully!";
+        header("Refresh:1"); 
+    }
+}
+
+// 5. HANDLE PASSWORD CHANGE
+if (isset($_POST['change_password'])) {
+    $current_pass = $_POST['current_password'];
+    $new_pass = $_POST['new_password'];
+    $confirm_pass = $_POST['confirm_password'];
+
+    if (password_verify($current_pass, $user['password'])) {
+        if ($new_pass === $confirm_pass) {
+            $hashed_pass = password_hash($new_pass, PASSWORD_DEFAULT);
+            mysqli_query($conn, "UPDATE users SET password = '$hashed_pass' WHERE id = '$user_id'");
+            $update_success = "Password changed successfully!";
+        } else {
+            $update_error = "New passwords do not match.";
+        }
+    } else {
+        $update_error = "Current password is incorrect.";
+    }
+}
+
+// 6. ACTION: SEND REPORT TO ADMIN
+if (isset($_POST['send_staff_report'])) {
+    $title = mysqli_real_escape_string($conn, $_POST['report_title']);
+    $msg = mysqli_real_escape_string($conn, $_POST['message']);
+    
+    $insert_sql = "INSERT INTO staff_reports (user_id, report_title, message, status, hidden_by_user) 
+                   VALUES ('$user_id', '$title', '$msg', 'pending', 0)";
+    
+    if (mysqli_query($conn, $insert_sql)) {
+        $report_success = "Your report has been submitted to the admin.";
+    }
+}
+
+// 7. ACTION: HIDE REPORT (Soft Delete)
+if (isset($_POST['hide_report'])) {
+    $r_id = mysqli_real_escape_string($conn, $_POST['report_id']);
+    mysqli_query($conn, "UPDATE staff_reports SET hidden_by_user = 1 WHERE id = '$r_id' AND user_id = '$user_id'");
+}
+
+// 8. FETCH NON-HIDDEN REPORTS
+$my_reports_query = "SELECT * FROM staff_reports 
+                     WHERE user_id = '$user_id' AND hidden_by_user = 0 
+                     ORDER BY created_at DESC";
+$my_reports = mysqli_query($conn, $my_reports_query);
 
 // ==========================================
 // 2. LOGIC: FINANCE ACTIONS
@@ -59,7 +134,6 @@ if (isset($_POST['action']) && $_POST['action'] === 'approve_lab_payment') {
     header("Location: finance.php?view=lab_fees&msg=paid");
     exit;
 }
-
 // ==========================================
 // 3. DATA FETCHING (PRESERVED)
 // ==========================================
@@ -136,37 +210,51 @@ $total_rev = $revenue;
 <body>
 
     <aside class="sidebar d-flex flex-column">
-        <div class="sidebar-profile-box">
-            <img src="<?= !empty($me['profile_pic']) ? $me['profile_pic'] : 'https://ui-avatars.com/api/?name='.urlencode($me['full_name']).'&background=10b981&color=fff' ?>" class="sidebar-img mb-3">
-            <h6 class="fw-bold mb-1"><?= $me['full_name'] ?></h6>
-            <div class="small opacity-50 mb-2">Finance Department</div>
-            <span class="badge bg-success rounded-pill">Status: Online</span>
-        </div>
-<nav class="nav flex-column mt-3 flex-grow-1">
-    <a href="finance.php?view=dashboard" class="nav-link <?= $view=='dashboard'?'active':'' ?>">
-        <i class="fa fa-chart-line me-2"></i> overview
-    </a>
-    
-    <a href="finance.php?view=registrations" class="nav-link <?= $view=='registrations'?'active':'' ?>">
-        <i class="fa fa-user-check me-2"></i> Account Activations
-    </a>
+    <div class="sidebar-profile-box">
+        <img src="<?= !empty($me['profile_pic']) ? $me['profile_pic'] : 'https://ui-avatars.com/api/?name='.urlencode($me['full_name']).'&background=10b981&color=fff' ?>" class="sidebar-img mb-3">
+        <h6 class="fw-bold mb-1"><?= $me['full_name'] ?></h6>
+        <div class="small opacity-50 mb-2">Finance Department</div>
+        <span class="badge bg-success rounded-pill">Status: Online</span>
+    </div>
 
-    <a href="finance.php?view=lab_fees" class="nav-link <?= $view=='lab_fees'?'active':'' ?>">
-    <i class="fa fa-flask me-2"></i> Lab Payments
-</a>
+    <nav class="nav flex-column mt-3 flex-grow-1">
+        <a href="finance.php?view=dashboard" class="nav-link <?= $view=='dashboard'?'active':'' ?>">
+            <i class="fa fa-chart-line me-2"></i> overview
+        </a>
+        
+        <a href="finance.php?view=registrations" class="nav-link <?= $view=='registrations'?'active':'' ?>">
+            <i class="fa fa-user-check me-2"></i> Account Activations
+        </a>
 
-<a href="finance.php?view=billing" class="nav-link <?= $view=='billing'?'active':'' ?>">
-    <i class="fa fa-file-invoice-dollar me-2"></i> medical Fee
-</a>
-    <a href="finance.php?view=revenue" class="nav-link <?= $view=='revenue'?'active':'' ?>">
-    <i class="fa fa-chart-pie me-2"></i> Revenue Report
-</a>
-   <hr class="mx-4 opacity-10"> 
-    <a href="logout.php" class="nav-link text-danger">
-        <i class="fa fa-power-off me-2"></i> Sign Out
-    </a>
-</nav>
-    </aside>
+        <a href="finance.php?view=lab_fees" class="nav-link <?= $view=='lab_fees'?'active':'' ?>">
+            <i class="fa fa-flask me-2"></i> Lab Payments
+        </a>
+
+        <a href="finance.php?view=billing" class="nav-link <?= $view=='billing'?'active':'' ?>">
+            <i class="fa fa-file-invoice-dollar me-2"></i> medical Fee
+        </a>
+
+        <a href="finance.php?view=revenue" class="nav-link <?= $view=='revenue'?'active':'' ?>">
+            <i class="fa fa-chart-pie me-2"></i> Revenue Report
+        </a>
+
+        <!-- NEW: Reports to Admin -->
+        <a href="finance.php?view=reports" class="nav-link <?= $view=='reports'?'active':'' ?>">
+            <i class="fa fa-bullhorn me-2"></i> Admin Reports
+        </a>
+
+        <!-- NEW: My Profile -->
+        <a href="finance.php?view=profile" class="nav-link <?= $view=='profile'?'active':'' ?>">
+            <i class="fa fa-user-cog me-2"></i> My Profile
+        </a>
+
+        <hr class="mx-4 opacity-10"> 
+        
+        <a href="logout.php" class="nav-link text-danger">
+            <i class="fa fa-power-off me-2"></i> Sign Out
+        </a>
+    </nav>
+</aside>
 
     <main class="main-wrapper">
 
@@ -496,6 +584,261 @@ $total_rev = $revenue;
             <span><i class="fa fa-circle text-primary me-1"></i> Medical</span>
         </div>
     </div>
+
+<?php elseif ($view === 'reports'): ?>
+<div class="container-fluid p-4">
+    <div class="row g-4">
+        
+        <!-- LEFT COLUMN: Compose -->
+        <div class="col-md-5">
+            <div class="card border-0 shadow-sm rounded-4 p-4">
+                <div class="d-flex align-items-center mb-4">
+                    <div class="bg-primary bg-opacity-10 p-2 rounded-3 me-3 text-primary">
+                        <i class="fa fa-paper-plane fs-4"></i>
+                    </div>
+                    <h5 class="fw-bold mb-0">Compose New Report</h5>
+                </div>
+
+                <?php if(isset($report_success)): ?>
+                    <div class="alert alert-success border-0 small py-2 mb-3 shadow-sm">
+                        <i class="fa fa-check-circle me-2"></i> <?= $report_success ?>
+                    </div>
+                <?php endif; ?>
+
+                <form method="POST">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Subject / Title</label>
+                        <input type="text" name="report_title" class="form-control bg-light border-0 py-2" placeholder="e.g., Request for New Ledger Access" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Detailed Message</label>
+                        <textarea name="message" class="form-control bg-light border-0" rows="6" placeholder="Provide full details for the admin..." required></textarea>
+                    </div>
+
+                    <button type="submit" name="send_staff_report" class="btn btn-primary w-100 py-2 fw-bold rounded-3 shadow-sm">
+                        Submit to Admin
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: History -->
+        <div class="col-md-7">
+            <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+                <h5 class="fw-bold mb-4">Report History</h5>
+                
+                <div class="report-scroll-area" style="max-height: 600px; overflow-y: auto; padding-right: 8px;">
+                    <?php if($my_reports && mysqli_num_rows($my_reports) > 0): ?>
+                        <?php while($row = mysqli_fetch_assoc($my_reports)): ?>
+                            <?php 
+                                $status = strtolower($row['status']);
+                                $is_resolved = ($status == 'resolved');
+                                $badge_class = $is_resolved ? 'bg-success' : 'bg-warning text-dark';
+                            ?>
+                            
+                            <div class="card border-0 bg-light rounded-4 mb-3 overflow-hidden border-start border-4 <?= $is_resolved ? 'border-success' : 'border-warning' ?>">
+                                <div class="card-body p-3">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <div>
+                                            <span class="badge rounded-pill <?= $badge_class ?> mb-2" style="font-size: 0.65rem;">
+                                                <?= strtoupper($status) ?>
+                                            </span>
+                                            <h6 class="fw-bold text-dark mb-0"><?= htmlspecialchars($row['report_title']) ?></h6>
+                                            <small class="text-muted" style="font-size: 0.7rem;">
+                                                <i class="fa fa-calendar-alt me-1"></i> <?= date('d M, Y | h:i A', strtotime($row['created_at'])) ?>
+                                            </small>
+                                        </div>
+                                        
+                                        <!-- HIDE/DELETE BUTTON -->
+                                        <form method="POST" onsubmit="return confirm('Hide this report from your view?');">
+                                            <input type="hidden" name="report_id" value="<?= $row['id'] ?>">
+                                            <button type="submit" name="hide_report" class="btn btn-sm btn-link text-danger p-0" title="Hide Report">
+                                                <i class="fa fa-trash-alt"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+
+                                    <div class="p-2 bg-white rounded-3 small text-secondary mb-3">
+                                        <?= nl2br(htmlspecialchars($row['message'])) ?>
+                                    </div>
+
+                                    <!-- ADMIN RESPONSE -->
+                                    <?php if (!empty($row['admin_response'])): ?>
+                                        <div class="p-3 rounded-3" style="background-color: #eef4ff; border: 1px dashed #0d6efd;">
+                                            <div class="d-flex align-items-center mb-1">
+                                                <i class="fa fa-reply text-primary me-2" style="transform: scaleX(-1);"></i>
+                                                <strong class="text-primary small">Admin Feedback:</strong>
+                                            </div>
+                                            <p class="small mb-0 text-dark italic">
+                                                "<?= nl2br(htmlspecialchars($row['admin_response'])) ?>"
+                                            </p>
+                                        </div>
+                                    <?php else: ?>
+                                        <div class="text-center py-1">
+                                            <small class="text-muted fst-italic" style="font-size: 0.75rem;">
+                                                <i class="fa fa-hourglass-half me-1"></i> Awaiting admin review...
+                                            </small>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+
+                        <?php endwhile; ?>
+                    <?php else: ?>
+                        <div class="text-center py-5">
+                            <i class="fa fa-inbox text-muted mb-3" style="font-size: 3rem; opacity: 0.2;"></i>
+                            <p class="text-muted">No messages found in your history.</p>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+        
+    </div>
+</div>
+
+
+    <?php elseif ($view === 'profile'): ?>
+<div class="container-fluid p-4">
+    
+    <!-- Profile Header -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+                <div class="card-body p-0">
+                    <div style="height: 120px; background: linear-gradient(135deg, #198754 0%, #0d6efd 100%);"></div>
+                    <div class="p-4 d-flex align-items-end justify-content-between" style="margin-top: -60px;">
+                        <div class="d-flex align-items-end">
+                            <div class="rounded-circle border border-5 border-white bg-white shadow-sm overflow-hidden" style="width: 120px; height: 120px;">
+                                <img src="https://ui-avatars.com/api/?name=<?= urlencode($user['full_name']) ?>&background=random&size=128" class="img-fluid">
+                            </div>
+                            <div class="ms-3 mb-2">
+                                <h3 class="fw-bold mb-1"><?= $user['full_name'] ?></h3>
+                                <span class="badge bg-success rounded-pill px-3">Finance Department</span>
+                            </div>
+                        </div>
+                        <div class="mb-2 d-none d-md-block">
+                            <span class="text-muted small">Employee ID: #FIN-<?= $user['id'] ?></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- LEFT COLUMN: Profile Info -->
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm p-4 rounded-4 mb-4">
+                <h5 class="fw-bold mb-4">Personal Information</h5>
+                
+                <?php if($update_success): ?>
+                    <div class="alert alert-success border-0 small py-2"><?= $update_success ?></div>
+                <?php endif; ?>
+
+                <form method="POST">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-secondary text-uppercase">Full Name</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light border-0"><i class="bi bi-person text-muted"></i></span>
+                                <input type="text" name="full_name" class="form-control bg-light border-0" value="<?= $user['full_name'] ?>" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-secondary text-uppercase">Email Address</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light border-0"><i class="bi bi-envelope text-muted"></i></span>
+                                <input type="email" name="email" class="form-control bg-light border-0" value="<?= $user['email'] ?>" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-secondary text-uppercase">Phone Number</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light border-0"><i class="bi bi-telephone text-muted"></i></span>
+                                <input type="text" name="phone" class="form-control bg-light border-0" value="<?= $user['phone'] ?? 'N/A' ?>">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-secondary text-uppercase">Username</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light border-0"><i class="bi bi-at text-muted"></i></span>
+                                <input type="text" class="form-control bg-light border-0" value="<?= $user['username'] ?>" disabled>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-4">
+                        <button type="submit" name="update_profile" class="btn btn-primary px-4 fw-bold rounded-3">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Dashboard Stats Card -->
+            <div class="row">
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm p-3 rounded-4 bg-white text-center">
+                        <div class="text-primary h2 mb-1"><i class="bi bi-file-earmark-text"></i></div>
+                        <div class="h5 fw-bold mb-0"><?= $report_count ?></div>
+                        <small class="text-muted">Reports Sent</small>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm p-3 rounded-4 bg-white text-center">
+                        <div class="text-success h2 mb-1"><i class="bi bi-check2-circle"></i></div>
+                        <div class="h5 fw-bold mb-0">Active</div>
+                        <small class="text-muted">Account Status</small>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm p-3 rounded-4 bg-white text-center">
+                        <div class="text-warning h2 mb-1"><i class="bi bi-shield-lock"></i></div>
+                        <div class="h5 fw-bold mb-0">High</div>
+                        <small class="text-muted">Security Level</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Security -->
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm p-4 rounded-4 mb-4">
+                <h5 class="fw-bold mb-4">Security Settings</h5>
+                
+                <?php if($update_error): ?>
+                    <div class="alert alert-danger border-0 small py-2"><?= $update_error ?></div>
+                <?php endif; ?>
+
+                <form method="POST">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-secondary text-uppercase">Current Password</label>
+                        <input type="password" name="current_password" class="form-control border-0 bg-light" required>
+                    </div>
+                    <hr class="my-4">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-secondary text-uppercase">New Password</label>
+                        <input type="password" name="new_password" class="form-control border-0 bg-light" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-secondary text-uppercase">Confirm New Password</label>
+                        <input type="password" name="confirm_password" class="form-control border-0 bg-light" required>
+                    </div>
+                    <button type="submit" name="change_password" class="btn btn-outline-danger w-100 fw-bold rounded-3">Update Password</button>
+                </form>
+            </div>
+
+            <!-- Login Activity Tip -->
+            <div class="card border-0 shadow-sm p-4 rounded-4 bg-dark text-white">
+                <div class="d-flex align-items-center mb-2">
+                    <i class="bi bi-info-circle me-2 text-warning"></i>
+                    <h6 class="mb-0 fw-bold">Security Tip</h6>
+                </div>
+                <p class="small opacity-75 mb-0">As a Finance member, you are handling sensitive data. Ensure your password is at least 8 characters long and changed every 90 days.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
 <?php endif; ?>
     </main>
 

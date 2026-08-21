@@ -704,6 +704,124 @@ function filterHistory() {
     .italic { font-style: italic; }
 </style>
 
+<?php elseif ($view === 'reports'): ?>
+<div class="row">
+    <!-- LEFT SIDE: Compose Report -->
+    <div class="col-md-5">
+        <div class="card border-0 shadow-sm p-4 rounded-4">
+            <h4 class="fw-bold mb-4">Compose Report</h4>
+            
+            <?php if(isset($success_msg)): ?>
+                <div class="alert alert-success border-0 small"><?= $success_msg ?></div>
+            <?php endif; ?>
+
+            <form method="POST">
+                <div class="mb-3">
+                    <label class="form-label small fw-bold text-secondary">REPORT TITLE</label>
+                    <input type="text" name="report_title" class="form-control" placeholder="Brief subject of the report" required>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold text-secondary">DETAILED MESSAGE</label>
+                    <textarea name="message" class="form-control" rows="6" placeholder="Describe the issue or update for the admin..." required></textarea>
+                </div>
+
+                <button type="submit" name="submit_staff_report" class="btn btn-primary w-100 py-2 fw-bold shadow-sm">
+                    <i class="bi bi-send-fill me-2"></i> Send to Admin
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- RIGHT SIDE: Report History -->
+    <div class="col-md-7">
+        <div class="card border-0 shadow-sm p-4 rounded-4" style="background: #f8f9fa;">
+            <h4 class="fw-bold mb-4">Your Report History</h4>
+            
+            <div class="report-list" style="max-height: 600px; overflow-y: auto; padding-right: 10px;">
+                <?php if(mysqli_num_rows($my_reports) > 0): ?>
+                    <?php while($r = mysqli_fetch_assoc($my_reports)): ?>
+                        <?php 
+                            $report_id = $r['id'];
+                            $status = strtolower($r['status']);
+                            $is_resolved = ($status == 'resolved');
+                            $badge_class = $is_resolved ? 'bg-success' : 'bg-warning text-dark';
+                            $admin_reply = $r['admin_response'] ?? ''; 
+                        ?>
+                        
+                        <!-- Report Item Card -->
+                        <div class="card border-0 shadow-sm mb-3 rounded-4 overflow-hidden">
+                            <div class="card-header bg-white border-0 p-3" 
+                                 style="cursor: pointer;" 
+                                 data-bs-toggle="collapse" 
+                                 data-bs-target="#myReport_<?= $report_id ?>">
+                                
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <span class="badge rounded-pill <?= $badge_class ?> mb-1" style="font-size: 0.7rem;">
+                                            <?= strtoupper($status) ?>
+                                        </span>
+                                        <h6 class="fw-bold mb-0 text-dark"><?= htmlspecialchars($r['report_title']) ?></h6>
+                                        <small class="text-muted" style="font-size: 0.7rem;"><?= date('d M, Y', strtotime($r['created_at'])) ?></small>
+                                    </div>
+                                    <i class="bi bi-chevron-down text-muted"></i>
+                                </div>
+                            </div>
+
+                            <div class="collapse" id="myReport_<?= $report_id ?>">
+                                <div class="card-body p-3 pt-0 border-top-0">
+                                    <hr class="mt-0 opacity-10">
+                                    
+                                    <div class="mb-3">
+                                        <label class="text-uppercase fw-bold text-muted" style="font-size: 0.65rem;">My Message:</label>
+                                        <p class="small text-secondary mb-0"><?= nl2br(htmlspecialchars($r['message'])) ?></p>
+                                    </div>
+
+                                    <!-- ADMIN RESPONSE BOX -->
+                                    <?php if (!empty($admin_reply)): ?>
+                                        <div class="p-3 rounded-3 mb-3" style="background-color: #e7f3ff; border-left: 4px solid #0d6efd;">
+                                            <div class="d-flex align-items-center mb-1">
+                                                <i class="bi bi-reply-fill text-primary me-2"></i>
+                                                <strong class="text-primary small">Admin Feedback:</strong>
+                                            </div>
+                                            <p class="small mb-0 text-dark fw-medium">
+                                                "<?= nl2br(htmlspecialchars($admin_reply)) ?>"
+                                            </p>
+                                        </div>
+                                    <?php else: ?>
+                                        <div class="py-2 border-top">
+                                            <small class="text-muted fst-italic">
+                                                <i class="bi bi-hourglass-split me-1"></i> Awaiting admin review...
+                                            </small>
+                                        </div>
+                                    <?php endif; ?>
+
+                                    <!-- DELETE ACTION -->
+                                    <div class="d-flex justify-content-end border-top pt-2 mt-2">
+                                        <form method="POST" onsubmit="return confirm('Are you sure you want to delete this report history?');">
+                                            <input type="hidden" name="report_id" value="<?= $report_id ?>">
+                                            <button type="submit" name="delete_report" class="btn btn-link text-danger p-0 small text-decoration-none">
+                                                <i class="bi bi-trash3 me-1"></i> Delete Report
+                                            </button>
+                                        </form>
+                                    </div>
+
+                                </div>
+                            </div>
+                        </div>
+
+                    <?php endwhile; ?>
+                <?php else: ?>
+                    <div class="text-center py-5">
+                        <img src="https://cdn-icons-png.flaticon.com/512/7486/7486744.png" style="width: 80px; opacity: 0.3;" class="mb-3">
+                        <p class="text-muted">You haven't submitted any reports yet.</p>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+</div>
+
 
 <?php elseif ($view === 'profile'): ?>
     <!-- Doctor Hero Section -->
