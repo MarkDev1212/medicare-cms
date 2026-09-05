@@ -62,14 +62,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         exit();
     }
 }
-
 // --- SEND TO LABORATORY ---
 if (isset($_POST['action']) && $_POST['action'] === 'send_to_lab') {
     $pid = $_POST['patient_id'];
     $apt_id = $_POST['appointment_id'];
     $testName = mysqli_real_escape_string($conn, $_POST['test_name']);
 
-    mysqli_query($conn, "INSERT INTO lab_requests (patient_id, doctor_id, test_name, status) VALUES ('$pid', '$user_id', '$testName', 'Pending')");
+    // FIXED: Added appointment_id to the insert statement
+    mysqli_query($conn, "INSERT INTO lab_requests (patient_id, appointment_id, doctor_id, test_name, status) 
+                         VALUES ('$pid', '$apt_id', '$user_id', '$testName', 'Pending')");
+    
     mysqli_query($conn, "UPDATE appointments SET status = 'Waiting for Lab' WHERE id = '$apt_id'");
     header("Location: doctor.php?view=queue&msg=sent_to_lab"); exit;
 }
@@ -417,16 +419,22 @@ if ($hour < 12) {
     <!-- 2. CLINICAL QUEUE LOGIC -->
     <?php if (mysqli_num_rows($queue) > 0): ?>
         <div class="row g-4">
-            <?php while($p = mysqli_fetch_assoc($queue)): 
-                $vid = $p['id'];
-                // Fetch the latest vitals
-                $vitals = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM vitals WHERE patient_id = '$vid' ORDER BY recorded_at DESC LIMIT 1"));
-                // Check if there is a completed lab result for this patient
-                $lab = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM lab_requests WHERE patient_id = '$vid' AND status = 'Completed' ORDER BY created_at DESC LIMIT 1"));
-                
-                // If status is 'Waiting for Lab' and we found a result, it means they are returning to the doctor
-                $isReturning = ($p['apt_status'] == 'Waiting for Lab' && $lab);
-            ?>
+        <?php while($p = mysqli_fetch_assoc($queue)): 
+    $vid = $p['id'];
+    $current_apt_id = $p['apt_id']; // The ID of the current appointment
+
+    // 1. Fetch the latest vitals for this patient
+    $vitals = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM vitals WHERE patient_id = '$vid' ORDER BY recorded_at DESC LIMIT 1"));
+
+    // 2. FIXED: Fetch lab results ONLY for this specific appointment ID
+    $lab = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM lab_requests 
+                                                    WHERE appointment_id = '$current_apt_id' 
+                                                    AND status = 'Completed' 
+                                                    LIMIT 1"));
+    
+    // Only flag as returning if the result exists for THIS appointment
+    $isReturning = ($p['apt_status'] == 'Waiting for Lab' && $lab);
+?>
             <div class="col-12">
                 <!-- Card look changes if results are ready -->
                 <div class="card card-room p-4 bg-white shadow-sm border-0 <?= ($isReturning)?'result-ready':'' ?>">
@@ -447,12 +455,12 @@ if ($hour < 12) {
                         <!-- Vitals & Findings Section -->
                         <div class="col-md-6">
                             <div class="row g-2 mb-2">
-                                <div class="col-3"><div class="vitals-box text-center">Temp: <?= $vitals['temp'] ?>°</div></div>
-                                <div class="col-3"><div class="vitals-box text-center">BP: <?= $vitals['bp'] ?></div></div>
-                                <div class="col-3"><div class="vitals-box text-center">Wt: <?= $vitals['weight'] ?>kg</div></div>
-                                <div class="col-3"><div class="vitals-box text-center">Pls: <?= $vitals['pulse'] ?></div></div>
+                        
+Temp: <?= htmlspecialchars($vitals['temp'] ?? '--') ?>°C <br>
+BP: <?= htmlspecialchars($vitals['bp'] ?? '--') ?> <br>
+Wt: <?= htmlspecialchars($vitals['weight'] ?? '--') ?> kg <br>
+Pls: <?= htmlspecialchars($vitals['pulse'] ?? '--') ?> bpm
                             </div>
-                            <p class="small mb-0"><strong>Chief Complaint:</strong> <?= htmlspecialchars($vitals['symptoms'] ?? 'None') ?></p>
                             
                             <?php if($isReturning): ?>
                                 <div class="mt-2 p-2 bg-success bg-opacity-10 rounded small border border-success border-opacity-25">

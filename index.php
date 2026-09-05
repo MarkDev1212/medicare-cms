@@ -6,7 +6,7 @@ $dashboardLink = "login.php";
 
 if ($isLoggedIn) {
     if (isset($_SESSION['admin_logged_in'])) {
-        $dashboardLink = "../admin/admin-users.php";
+        $dashboardLink = "admin.php";
     } else {
         $role = strtolower($_SESSION['role']);
         $dashboardLink = "../" . ($role == 'patient' ? 'patiant' : $role) . "/" . $role . "-dashboard.php";

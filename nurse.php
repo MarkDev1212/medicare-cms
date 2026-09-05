@@ -11,14 +11,14 @@ $user_id = $_SESSION['user_id'];
 $view = $_GET['view'] ?? 'dashboard';
 
 // Check database for 'Active' status
-$status_check = mysqli_query($conn, "SELECT status, full_name, profile_pic FROM users WHERE id = '$user_id'");
+// Change line 14 to:
+$status_check = mysqli_query($conn, "SELECT status, full_name, profile_pic, email FROM users WHERE id = '$user_id'");
 $me = mysqli_fetch_assoc($status_check);
 if ($me['status'] !== 'Active') { session_destroy(); header("Location: login.php?error=inactive"); exit; }
 
 // ==========================================
 // 2. LOGIC: NURSE ACTIONS
 // ==========================================
-
 // --- RECORD VITALS ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'save_vitals') {
     $pid      = $_POST['patient_id'];
@@ -28,20 +28,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $weight   = mysqli_real_escape_string($conn, $_POST['weight']);
     $height   = mysqli_real_escape_string($conn, $_POST['height']);
     $pulse    = mysqli_real_escape_string($conn, $_POST['pulse']);
-    $symptoms = mysqli_real_escape_string($conn, $_POST['symptoms']);
-
-    // 1. Insert into Vitals table
-    $sql_vitals = "INSERT INTO vitals (patient_id, nurse_id, temp, bp, weight, height, pulse, symptoms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+  
+    // FIXED: Removed the extra "?" and the extra "s" in bind_param
+    $sql_vitals = "INSERT INTO vitals (patient_id, nurse_id, temp, bp, weight, height, pulse) VALUES (?, ?, ?, ?, ?, ?, ?)";
     $stmt = mysqli_prepare($conn, $sql_vitals);
-    mysqli_stmt_bind_param($stmt, "iissssss", $pid, $user_id, $temp, $bp, $weight, $height, $pulse, $symptoms);
+    
+    mysqli_stmt_bind_param($stmt, "iisssss", $pid, $user_id, $temp, $bp, $weight, $height, $pulse);
     
     if (mysqli_stmt_execute($stmt)) {
-        // 2. Update Appointment status so the Doctor knows vitals are ready
+        // Update Appointment status
         mysqli_query($conn, "UPDATE appointments SET status = 'Vitals Taken' WHERE id = '$apt_id'");
-        header("Location: nurse.php?view=queue&msg=recorded"); exit;
+        header("Location: nurse.php?view=queue&msg=recorded"); 
+        exit;
     }
 }
-
 
 // --- SEND REPORT TO ADMIN ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'send_admin_report') {
@@ -663,10 +663,7 @@ $finished_count = mysqli_num_rows($history);
                             <label class="small fw-bold">Height (cm)</label>
                             <input type="text" name="height" class="form-control" placeholder="175" required>
                         </div>
-                        <div class="col-12 mt-4">
-                            <label class="small fw-bold">Patient Complaints / Symptoms</label>
-                            <textarea name="symptoms" class="form-control" rows="4" placeholder="Describe symptoms as stated by patient..." required></textarea>
-                        </div>
+                        
                     </div>
                 </div>
                 <div class="modal-footer border-0 p-4">
