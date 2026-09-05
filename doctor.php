@@ -421,19 +421,23 @@ if ($hour < 12) {
         <div class="row g-4">
         <?php while($p = mysqli_fetch_assoc($queue)): 
     $vid = $p['id'];
-    $current_apt_id = $p['apt_id']; // The ID of the current appointment
+    $current_apt_id = $p['apt_id'];
 
-    // 1. Fetch the latest vitals for this patient
+    // 1. Fetch latest vitals
     $vitals = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM vitals WHERE patient_id = '$vid' ORDER BY recorded_at DESC LIMIT 1"));
 
-    // 2. FIXED: Fetch lab results ONLY for this specific appointment ID
+    // 2. Check for completed lab results for THIS specific appointment
     $lab = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM lab_requests 
                                                     WHERE appointment_id = '$current_apt_id' 
                                                     AND status = 'Completed' 
                                                     LIMIT 1"));
     
-    // Only flag as returning if the result exists for THIS appointment
+    // NEW LOGIC FLAGS:
+    // 1. Returning: Sent to lab AND results are finished.
     $isReturning = ($p['apt_status'] == 'Waiting for Lab' && $lab);
+    
+    // 2. Locked: Sent to lab BUT status is still 'Pending' (Technician hasn't finished).
+    $isLocked = ($p['apt_status'] == 'Waiting for Lab' && !$lab);
 ?>
             <div class="col-12">
                 <!-- Card look changes if results are ready -->
@@ -471,21 +475,38 @@ Pls: <?= htmlspecialchars($vitals['pulse'] ?? '--') ?> bpm
                         </div>
 
                         <!-- Actions Section -->
-                        <div class="col-md-3 text-end">
-                            <button class="btn btn-primary w-100 rounded-pill mb-2 fw-bold shadow-sm" onclick='openExamine(<?= json_encode($p) ?>, <?= json_encode($vitals) ?>)'>
-                                <i class="fa fa-user-md me-2"></i><?= ($isReturning) ? "Finalize & Prescribe" : "Begin Examination" ?>
-                            </button>
-                            
-                            <?php if(!$isReturning): ?>
-                                <button class="btn btn-outline-primary w-100 rounded-pill mb-2 small" onclick='openLab(<?= $p['id'] ?>, <?= $p['apt_id'] ?>)'>
-                                    <i class="fa fa-flask me-1"></i> Order Lab Test
-                                </button>
-                            <?php endif; ?>
-                            
-                            <button class="btn btn-warning w-100 rounded-pill small fw-bold text-dark" onclick='openFollowUp(<?= $p['id'] ?>, "<?= $p['full_name'] ?>")'>
-                                <i class="fa fa-calendar-plus me-1"></i> Set Follow-up
-                            </button>
-                        </div>
+<div class="col-md-3 text-end">
+    
+    <?php if($isLocked): ?>
+        <!-- LOCKED STATE: Doctor cannot click -->
+        <button class="btn btn-secondary w-100 rounded-pill mb-2 fw-bold opacity-75" disabled>
+            <i class="fa fa-hourglass-half me-2"></i> Pending Lab Result
+        </button>
+        <div class="text-center">
+            <small class="text-danger fw-bold" style="font-size: 10px;">LOCKED: Awaiting Lab Upload</small>
+        </div>
+    <?php else: ?>
+        <!-- ACTIVE STATE: Either Vitals Taken or Lab is Completed -->
+        <button class="btn btn-primary w-100 rounded-pill mb-2 fw-bold shadow-sm" 
+                onclick='openExamine(<?= json_encode($p) ?>, <?= json_encode($vitals) ?>)'>
+            <i class="fa fa-user-md me-2"></i>
+            <?= ($isReturning) ? "Finalize & Prescribe" : "Begin Examination" ?>
+        </button>
+    <?php endif; ?>
+    
+    <!-- Hide the "Order Lab" button if the patient is already at the lab or returning -->
+    <?php if($p['apt_status'] === 'Vitals Taken'): ?>
+        <button class="btn btn-outline-primary w-100 rounded-pill mb-2 small" 
+                onclick='openLab(<?= $p['id'] ?>, <?= $p['apt_id'] ?>)'>
+            <i class="fa fa-flask me-1"></i> Order Lab Test
+        </button>
+    <?php endif; ?>
+    
+    <button class="btn btn-warning w-100 rounded-pill small fw-bold text-dark" 
+            onclick='openFollowUp(<?= $p['id'] ?>, "<?= $p['full_name'] ?>")'>
+        <i class="fa fa-calendar-plus me-1"></i> Set Follow-up
+    </button>
+</div>
                     </div>
                 </div>
             </div>
@@ -548,7 +569,10 @@ Pls: <?= htmlspecialchars($vitals['pulse'] ?? '--') ?> bpm
 
 
     <?php elseif ($view === 'history'): ?>
-    <div class="card card-room p-4 shadow-sm border-0 rounded-4">
+    <div class="card card-room p-4 shadow-sm border-0 
+    <?= ($isReturning) ? 'result-ready' : '' ?> 
+    <?= ($isLocked) ? 'bg-light border-start border-warning' : 'bg-white' ?>" 
+    style="<?= ($isLocked) ? 'opacity: 0.8;' : '' ?>">
         <div class="d-flex justify-content-between align-items-center mb-4">
             <div>
                 <h4 class="fw-bold m-0 text-navy"><i class="fa fa-archive me-2 text-primary"></i>Patient Medical Archives</h4>
