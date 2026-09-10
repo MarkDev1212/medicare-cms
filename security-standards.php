@@ -82,9 +82,8 @@ if ($isLoggedIn) {
         </a>
         <div class="ms-auto">
             <ul class="navbar-nav flex-row align-items-center">
-                <li class="nav-item d-none d-md-block"><a class="nav-link px-3" href="../main/index.php">Home</a></li>
-                <li class="nav-item"><a class="nav-link px-2 px-sm-3" href="../main/features.php">Services</a></li>
-                <li class="nav-item"><a class="btn btn-outline-primary btn-header rounded-pill px-3 mx-1" href="../main/register.php">Join</a></li>
+                <li class="nav-item d-none d-md-block"><a class="nav-link px-3" href="index.php">Home</a></li>
+                <li class="nav-item"><a class="nav-link px-2 px-sm-3" href="features.php">Services</a></li>
                 <li class="nav-item"><a class="btn btn-primary btn-header rounded-pill px-3 shadow-sm" href="<?= $dashboardLink ?>"><?= $isLoggedIn ? 'Dashboard' : 'Login' ?></a></li>
             </ul>
         </div>

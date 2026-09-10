@@ -12,6 +12,73 @@ $view = $_GET['view'] ?? 'dashboard';
 
 $me = mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM users WHERE id = '$user_id'"));
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+    if ($_POST['action'] === 'update_profile') {
+        $name = mysqli_real_escape_string($conn, trim($_POST['fullname'] ?? ''));
+        $email = mysqli_real_escape_string($conn, trim($_POST['email'] ?? ''));
+        $update_sql = "UPDATE users SET full_name = '$name', email = '$email'";
+
+        if (!empty($_FILES['profile_image']['name'])) {
+            $target_dir = 'uploads/';
+            if (!is_dir($target_dir)) {
+                mkdir($target_dir, 0777, true);
+            }
+
+            $extension = strtolower(pathinfo($_FILES['profile_image']['name'], PATHINFO_EXTENSION));
+            $allowed_extensions = ['jpg', 'jpeg', 'png', 'webp'];
+            if (in_array($extension, $allowed_extensions, true)) {
+                $filename = 'lab_tech_' . $user_id . '_' . time() . '.' . $extension;
+                if (move_uploaded_file($_FILES['profile_image']['tmp_name'], $target_dir . $filename)) {
+                    $safe_filename = mysqli_real_escape_string($conn, $filename);
+                    $update_sql .= ", profile_pic = '$safe_filename'";
+                }
+            }
+        }
+
+        mysqli_query($conn, $update_sql . " WHERE id = '$user_id'");
+        $_SESSION['fullname'] = $name;
+        header('Location: lab_technician.php?view=profile&msg=profile_updated');
+        exit;
+    }
+
+    if ($_POST['action'] === 'change_password') {
+        $current_password = $_POST['current_pass'] ?? '';
+        $new_password = $_POST['new_pass'] ?? '';
+        $user_result = mysqli_query($conn, "SELECT password FROM users WHERE id = '$user_id'");
+        $user_record = mysqli_fetch_assoc($user_result);
+
+        if ($user_record && password_verify($current_password, $user_record['password'])) {
+            $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
+            mysqli_query($conn, "UPDATE users SET password = '$hashed_password' WHERE id = '$user_id'");
+            header('Location: lab_technician.php?view=profile&msg=pass_success');
+        } else {
+            header('Location: lab_technician.php?view=profile&msg=pass_error');
+        }
+        exit;
+    }
+
+    if ($_POST['action'] === 'submit_report') {
+        $title = mysqli_real_escape_string($conn, trim($_POST['title'] ?? ''));
+        $message = mysqli_real_escape_string($conn, trim($_POST['message'] ?? ''));
+
+        if ($title !== '' && $message !== '') {
+            mysqli_query($conn, "INSERT INTO staff_reports (user_id, report_title, message, status, is_read)
+                                 VALUES ('$user_id', '$title', '$message', 'Sent', 0)");
+        }
+
+        header("Location: lab_technician.php?view=reports&msg=sent");
+        exit;
+    }
+
+    if ($_POST['action'] === 'hide_report') {
+        $report_id = (int)($_POST['report_id'] ?? 0);
+        mysqli_query($conn, "UPDATE staff_reports SET hidden_by_user = 1
+                             WHERE id = '$report_id' AND user_id = '$user_id'");
+        header("Location: lab_technician.php?view=reports&msg=hidden");
+        exit;
+    }
+}
+
 // ==========================================
 // 2. ACTION HANDLERS
 // ==========================================
@@ -35,16 +102,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         echo "<script>window.location.href='finance.php';</script>";
     }
 }
-
-// NEW: Handle "Delete from View" (Soft Hide for Technician Only)
-if (isset($_POST['action']) && $_POST['action'] === 'hide_result') {
-    $req_id = $_POST['request_id'];
-    // We update a flag so it's hidden for the tech, but remains 'Completed' for the doctor
-    mysqli_query($conn, "UPDATE lab_requests SET hidden_from_tech = 1 WHERE id = '$req_id' AND technician_id = '$user_id'");
-    header("Location: lab_technician.php?view=results&msg=hidden");
-    exit;
-}
-
 
 // Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
@@ -115,18 +172,13 @@ $pendingQueue = mysqli_query($conn, "
 // Update the count 
 $pending_count = ($pendingQueue) ? mysqli_num_rows($pendingQueue) : 0;
 
-// 2. CORRECTED: History Query (Already mostly correct, ensured consistency)
-$sql_history = "
-    SELECT lr.*, u.full_name 
-    FROM lab_requests lr 
-    JOIN users u ON lr.patient_id = u.id 
-    WHERE lr.status = 'Completed' 
-    AND lr.technician_id = '$user_id' 
-    AND lr.hidden_from_tech = 0
-    ORDER BY lr.created_at DESC 
-    LIMIT 10
-";
-$history = mysqli_query($conn, $sql_history);
+$my_reports = null;
+if ($view === 'reports') {
+    $my_reports = mysqli_query($conn, "SELECT * FROM staff_reports
+                                       WHERE user_id = '$user_id'
+                                       AND (hidden_by_user = 0 OR hidden_by_user IS NULL)
+                                       ORDER BY created_at DESC");
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -223,7 +275,12 @@ $history = mysqli_query($conn, $sql_history);
 
     <aside class="sidebar d-flex flex-column">
         <div class="sidebar-profile">
-            <img src="<?= !empty($me['profile_pic']) ? $me['profile_pic'] : 'https://ui-avatars.com/api/?name='.urlencode($me['full_name']).'&background=06b6d4&color=fff' ?>" class="sidebar-img">
+            <?php
+                $sidebar_photo = (!empty($me['profile_pic']) && file_exists('uploads/' . $me['profile_pic']))
+                    ? 'uploads/' . $me['profile_pic']
+                    : 'https://ui-avatars.com/api/?name=' . urlencode($me['full_name']) . '&background=06b6d4&color=fff';
+            ?>
+            <img src="<?= htmlspecialchars($sidebar_photo) ?>?v=<?= time() ?>" class="sidebar-img" alt="Profile photo">
             <h6 class="fw-bold mb-0"><?= $me['full_name'] ?></h6>
             <div class="small opacity-50 mb-3">Diagnostic Specialist</div>
             <span class="badge bg-info text-white rounded-pill px-3 py-1">Lab Authorized</span>
@@ -234,7 +291,8 @@ $history = mysqli_query($conn, $sql_history);
             <a href="lab_technician.php?view=queue" class="nav-link <?= $view=='queue'?'active':'' ?>"><i class="fa fa-flask-vial me-2"></i> Test Requests 
                 <?php if($pending_count > 0): ?><span class="badge bg-danger ms-auto rounded-pill"><?= $pending_count ?></span><?php endif; ?>
             </a>
-            <a href="lab_technician.php?view=results" class="nav-link <?= $view=='results'?'active':'' ?>"><i class="fa fa-file-waveform me-2"></i> Result History</a>
+            <a href="lab_technician.php?view=reports" class="nav-link <?= $view=='reports'?'active':'' ?>"><i class="fa fa-comments me-2"></i> Chat with Admin</a>
+            <a href="lab_technician.php?view=profile" class="nav-link <?= $view=='profile'?'active':'' ?>"><i class="fa fa-user-cog me-2"></i> Profile</a>
             <hr class="mx-4 opacity-10">
             <a href="logout.php" class="nav-link text-danger"><i class="fa fa-power-off me-2"></i> Logout</a>
         </nav>
@@ -420,47 +478,173 @@ $history = mysqli_query($conn, $sql_history);
         <?php endif; ?>
     </div>
 
+        <?php elseif ($view === 'reports'): ?>
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h2 class="fw-bold mb-1">Chat with Admin</h2>
+                    <p class="text-muted mb-0">Send operational questions, incidents, or requests to the administrator.</p>
+                </div>
+                <button class="btn btn-primary rounded-pill px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#newReportModal">
+                    <i class="fa fa-plus me-2"></i> New Message
+                </button>
+            </div>
 
-        <?php elseif ($view === 'results'): ?>
-            <h2 class="fw-bold mb-4">Result History</h2>
-            <div class="card card-lab overflow-hidden shadow-sm">
-                <table class="table table-hover mb-0 align-middle">
-                    <thead class="bg-light">
-                        <tr>
-                            <th class="ps-4">Patient</th>
-                            <th>Test Name</th>
-                            <th>Date Completed</th>
-                            <th>Status</th>
-                            <th class="text-end pe-4">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (mysqli_num_rows($history) > 0): ?>
-                            <?php while($h = mysqli_fetch_assoc($history)): ?>
-                            <tr>
-                                <td class="ps-4 fw-bold"><?= $h['full_name'] ?></td>
-                                <td><?= $h['test_name'] ?></td>
-                                <td><?= date('M d, Y', strtotime($h['created_at'])) ?></td>
-                                <td><span class="badge bg-success">Completed</span></td>
-                                <td class="text-end pe-4">
-                                    <!-- This form "deletes" the result from the tech page only -->
-                                    <form method="POST" onsubmit="return confirm('Remove this from your history? (Doctor will still see the results)');" style="display:inline;">
-                                        <input type="hidden" name="action" value="hide_result">
-                                        <input type="hidden" name="request_id" value="<?= $h['id'] ?>">
-                                        <button type="submit" class="btn btn-link text-danger p-0"><i class="fa fa-trash-can"></i> Dismiss</button>
-                                    </form>
-                                </td>
-                            </tr>
-                            <?php endwhile; ?>
-                        <?php else: ?>
-                            <tr><td colspan="5" class="text-center py-4 text-muted">No history found.</td></tr>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
+            <?php if (isset($_GET['msg'])): ?>
+                <div class="alert alert-success border-0 shadow-sm rounded-4 py-2 mb-4">
+                    <i class="fa fa-check-circle me-2"></i>
+                    <?= $_GET['msg'] === 'sent' ? 'Your message was sent to the admin.' : 'The conversation was hidden from your view.' ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($my_reports && mysqli_num_rows($my_reports) > 0): ?>
+                <?php while ($report = mysqli_fetch_assoc($my_reports)): ?>
+                    <?php $status = strtolower($report['status'] ?? 'sent'); ?>
+                    <div class="card card-lab border-0 shadow-sm mb-3 overflow-hidden">
+                        <div class="card-body p-4">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div>
+                                    <span class="badge rounded-pill <?= $status === 'resolved' ? 'bg-success' : ($status === 'delivered' ? 'bg-primary' : 'bg-warning text-dark') ?> mb-2">
+                                        <?= strtoupper(htmlspecialchars($status)) ?>
+                                    </span>
+                                    <h5 class="fw-bold text-primary mb-1"><?= htmlspecialchars($report['report_title']) ?></h5>
+                                    <small class="text-muted"><?= date('D, M d, Y - h:i A', strtotime($report['created_at'])) ?></small>
+                                </div>
+                                <form method="POST" onsubmit="return confirm('Hide this conversation from your view?');">
+                                    <input type="hidden" name="action" value="hide_report">
+                                    <input type="hidden" name="report_id" value="<?= (int)$report['id'] ?>">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger border-0" title="Hide conversation">
+                                        <i class="fa fa-trash-can"></i>
+                                    </button>
+                                </form>
+                            </div>
+
+                            <div class="p-3 bg-light rounded-3 mb-3">
+                                <div class="small fw-bold text-muted mb-1">You</div>
+                                <?= nl2br(htmlspecialchars($report['message'])) ?>
+                            </div>
+
+                            <?php if (!empty($report['admin_response'])): ?>
+                                <div class="p-3 rounded-3 border-start border-4 border-primary" style="background:#eff6ff;">
+                                    <div class="small fw-bold text-primary mb-1"><i class="fa fa-user-shield me-2"></i>Admin</div>
+                                    <?= nl2br(htmlspecialchars($report['admin_response'])) ?>
+                                </div>
+                            <?php else: ?>
+                                <div class="small text-muted"><i class="fa fa-hourglass-half me-1"></i> Awaiting admin feedback...</div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endwhile; ?>
+            <?php else: ?>
+                <div class="text-center py-5">
+                    <i class="fa fa-comments text-muted mb-3" style="font-size:3rem; opacity:.25;"></i>
+                    <h5 class="fw-bold text-secondary">No conversations yet</h5>
+                    <p class="text-muted">Start a conversation when you need help from the admin.</p>
+                </div>
+            <?php endif; ?>
+        <?php elseif ($view === 'profile'): ?>
+            <div class="mb-4">
+                <h2 class="fw-bold mb-1">Profile & Security</h2>
+                <p class="text-muted mb-0">Manage your laboratory account details and password.</p>
+            </div>
+
+            <?php if (isset($_GET['msg'])): ?>
+                <div class="alert alert-info border-0 shadow-sm rounded-4">
+                    <?php if ($_GET['msg'] === 'profile_updated'): ?>
+                        <i class="fa fa-check-circle me-2"></i> Profile information updated successfully.
+                    <?php elseif ($_GET['msg'] === 'pass_success'): ?>
+                        <i class="fa fa-shield-check me-2"></i> Password changed successfully.
+                    <?php elseif ($_GET['msg'] === 'pass_error'): ?>
+                        <i class="fa fa-times-circle me-2"></i> Current password does not match.
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+
+            <div class="row g-4">
+                <div class="col-lg-4">
+                    <div class="card card-lab border-0 p-4 text-center h-100">
+                        <?php
+                            $profile_picture = (!empty($me['profile_pic']) && file_exists('uploads/' . $me['profile_pic']))
+                                ? 'uploads/' . $me['profile_pic']
+                                : 'https://ui-avatars.com/api/?name=' . urlencode($me['full_name']) . '&background=06b6d4&color=fff';
+                        ?>
+                        <img src="<?= htmlspecialchars($profile_picture) ?>" class="rounded-circle mx-auto mb-3 border border-3 border-info" style="width:120px;height:120px;object-fit:cover;">
+                        <h4 class="fw-bold mb-1"><?= htmlspecialchars($me['full_name']) ?></h4>
+                        <span class="badge bg-info text-white rounded-pill align-self-center">Lab Technician</span>
+                        <p class="text-muted small mt-3 mb-0"><?= htmlspecialchars($me['email'] ?? '') ?></p>
+                    </div>
+                </div>
+                <div class="col-lg-8">
+                    <div class="card card-lab border-0 p-4 mb-4">
+                        <h5 class="fw-bold mb-4"><i class="fa fa-id-card text-info me-2"></i>Personal Information</h5>
+                        <form method="POST" enctype="multipart/form-data">
+                            <input type="hidden" name="action" value="update_profile">
+                            <div class="mb-3">
+                                <label class="small fw-bold text-muted">PROFILE PHOTO</label>
+                                <input type="file" name="profile_image" class="form-control" accept=".jpg,.jpeg,.png,.webp">
+                                <small class="text-muted">JPG, PNG, or WEBP</small>
+                            </div>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="small fw-bold text-muted">FULL NAME</label>
+                                    <input type="text" name="fullname" class="form-control" value="<?= htmlspecialchars($me['full_name']) ?>" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="small fw-bold text-muted">EMAIL</label>
+                                    <input type="email" name="email" class="form-control" value="<?= htmlspecialchars($me['email'] ?? '') ?>" required>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-info text-white rounded-pill px-4 mt-4 fw-bold"><i class="fa fa-save me-2"></i>Save Profile</button>
+                        </form>
+                    </div>
+                    <div class="card card-lab border-0 p-4">
+                        <h5 class="fw-bold mb-4"><i class="fa fa-lock text-info me-2"></i>Change Password</h5>
+                        <form method="POST">
+                            <input type="hidden" name="action" value="change_password">
+                            <div class="mb-3">
+                                <label class="small fw-bold text-muted">CURRENT PASSWORD</label>
+                                <input type="password" name="current_pass" class="form-control" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="small fw-bold text-muted">NEW PASSWORD</label>
+                                <input type="password" name="new_pass" class="form-control" minlength="6" required>
+                            </div>
+                            <button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold"><i class="fa fa-key me-2"></i>Change Password</button>
+                        </form>
+                    </div>
+                </div>
             </div>
         <?php endif; ?>
 
     </main>
+
+    <?php if ($view === 'reports'): ?>
+    <div class="modal fade" id="newReportModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content border-0 shadow-lg rounded-4" method="POST">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold"><i class="fa fa-comments me-2"></i>Message Admin</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" name="action" value="submit_report">
+                    <div class="mb-3">
+                        <label class="small fw-bold text-muted">SUBJECT</label>
+                        <input type="text" name="title" class="form-control" placeholder="e.g. Equipment issue or workflow question" required>
+                    </div>
+                    <div>
+                        <label class="small fw-bold text-muted">MESSAGE</label>
+                        <textarea name="message" class="form-control" rows="5" placeholder="Write your message to the admin..." required></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 p-4 pt-0">
+                    <button type="submit" class="btn btn-primary w-100 py-2 rounded-pill fw-bold">
+                        <i class="fa fa-paper-plane me-2"></i> Send Message
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <?php endif; ?>
 
     <!-- Result Entry Modal -->
 <div class="modal fade" id="resultModal" tabindex="-1" aria-hidden="true">

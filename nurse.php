@@ -12,9 +12,53 @@ $view = $_GET['view'] ?? 'dashboard';
 
 // Check database for 'Active' status
 // Change line 14 to:
-$status_check = mysqli_query($conn, "SELECT status, full_name, profile_pic, email FROM users WHERE id = '$user_id'");
+$status_check = mysqli_query($conn, "SELECT * FROM users WHERE id = '$user_id'");
 $me = mysqli_fetch_assoc($status_check);
 if ($me['status'] !== 'Active') { session_destroy(); header("Location: login.php?error=inactive"); exit; }
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+    if ($_POST['action'] === 'update_nurse_profile') {
+        $full_name = mysqli_real_escape_string($conn, trim($_POST['full_name'] ?? ''));
+        $email = mysqli_real_escape_string($conn, trim($_POST['email'] ?? ''));
+        $update_sql = "UPDATE users SET full_name='$full_name', email='$email'";
+
+        if (!empty($_FILES['profile_image']['name'])) {
+            $extension = strtolower(pathinfo($_FILES['profile_image']['name'], PATHINFO_EXTENSION));
+            if (in_array($extension, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                $upload_dir = 'uploads/';
+                if (!is_dir($upload_dir)) { mkdir($upload_dir, 0777, true); }
+                $filename = 'nurse_' . $user_id . '_' . time() . '.' . $extension;
+                if (move_uploaded_file($_FILES['profile_image']['tmp_name'], $upload_dir . $filename)) {
+                    $safe_filename = mysqli_real_escape_string($conn, $filename);
+                    $update_sql .= ", profile_pic='$safe_filename'";
+                }
+            }
+        }
+
+        mysqli_query($conn, $update_sql . " WHERE id='$user_id'");
+        $_SESSION['fullname'] = $full_name;
+        header('Location: nurse.php?view=profile&msg=updated');
+        exit;
+    }
+
+    if ($_POST['action'] === 'change_password') {
+        $current_password = $_POST['current_pass'] ?? '';
+        $new_password = $_POST['new_pass'] ?? '';
+        $user_record = mysqli_fetch_assoc(mysqli_query($conn, "SELECT password FROM users WHERE id='$user_id'"));
+
+        if (!$user_record || !password_verify($current_password, $user_record['password'])) {
+            header('Location: nurse.php?view=profile&msg=pass_error'); exit;
+        }
+        if (strlen($new_password) < 6) {
+            header('Location: nurse.php?view=profile&msg=pass_short'); exit;
+        }
+
+        $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
+        mysqli_query($conn, "UPDATE users SET password='$hashed_password' WHERE id='$user_id'");
+        header('Location: nurse.php?view=profile&msg=pass_success');
+        exit;
+    }
+}
 
 // ==========================================
 // 2. LOGIC: NURSE ACTIONS
@@ -84,10 +128,16 @@ if (isset($_GET['action']) && $_GET['action'] === 'dismiss_log') {
 // 3. DATA FETCHING
 // ==========================================
 // A. Fetch Checked-in Patients (Waiting for Nurse)
+$nurse_department = mysqli_real_escape_string($conn, trim($me['department'] ?? ''));
 $waitingList = mysqli_query($conn, "SELECT a.id as apt_id, a.appointment_date, u.* 
                                     FROM appointments a 
                                     JOIN users u ON a.patient_id = u.id 
-                                    WHERE a.status = 'Checked In' ORDER BY a.appointment_date ASC");
+                                    JOIN users d ON a.doctor_id = d.id
+                                    WHERE a.status = 'Checked In'
+                                    AND '$nurse_department' <> ''
+                                    AND TRIM(d.department) <> ''
+                                    AND LOWER(TRIM(d.department)) = LOWER('$nurse_department')
+                                    ORDER BY a.appointment_date ASC");
 
 // B. History of Vitals recorded today
 $today = date('Y-m-d');
@@ -312,7 +362,8 @@ $finished_count = mysqli_num_rows($history);
     <!-- FEATURED PROFILE SIDEBAR -->
     <aside class="sidebar d-flex flex-column">
         <div class="sidebar-profile">
-            <img src="<?= !empty($me['profile_pic']) ? $me['profile_pic'] : 'https://ui-avatars.com/api/?name='.urlencode($me['full_name']).'&background=6366f1&color=fff' ?>" class="sidebar-img mb-3 shadow">
+            <?php $sidebar_photo = (!empty($me['profile_pic']) && file_exists('uploads/' . $me['profile_pic'])) ? 'uploads/' . $me['profile_pic'] : 'https://ui-avatars.com/api/?name=' . urlencode($me['full_name']) . '&background=6366f1&color=fff'; ?>
+            <img src="<?= htmlspecialchars($sidebar_photo) ?>?v=<?= time() ?>" class="sidebar-img mb-3 shadow" alt="Profile photo">
             <h6 class="fw-bold mb-1"><?= $me['full_name'] ?></h6>
            
   <hr class="mx-4 opacity-10">
@@ -488,35 +539,41 @@ $finished_count = mysqli_num_rows($history);
 
 
 <?php elseif ($view === 'profile'): ?>
+    <?php
+        $profile_photo = (!empty($me['profile_pic']) && file_exists('uploads/' . $me['profile_pic']))
+            ? 'uploads/' . $me['profile_pic']
+            : 'https://ui-avatars.com/api/?name=' . urlencode($me['full_name']) . '&background=6366f1&color=fff&size=256';
+        $profile_message = $_GET['msg'] ?? '';
+    ?>
     <div class="hero-nurse report-bg shadow-lg mb-4" style="height: 200px;">
         <div class="hero-overlay-image-graph" style="opacity: 0.1;"></div>
         <div class="position-relative" style="z-index: 2;">
-            <h1 class="fw-bold">My Profile</h1>
-            <p class="opacity-75">Manage your professional credentials and account security.</p>
+            <span class="nurse-profile-eyebrow"><i class="fa fa-heart-pulse me-2"></i>NURSING ACCOUNT CENTER</span>
+            <h1 class="fw-bold">Your professional profile</h1>
+            <p class="opacity-75">Manage your identity, specialization, preferences, and account security.</p>
         </div>
     </div>
 
-    <?php if(isset($_GET['msg'])): ?>
-        <div class="alert alert-primary border-0 shadow-sm rounded-4 mb-4">
-            <?= ($_GET['msg'] == 'updated') ? 'Profile updated successfully!' : '' ?>
-            <?= ($_GET['msg'] == 'pass_success') ? 'Password changed successfully!' : '' ?>
-            <?= ($_GET['msg'] == 'pass_error') ? 'Incorrect current password.' : '' ?>
+    <?php if($profile_message): ?>
+        <div class="alert <?= in_array($profile_message, ['pass_error', 'pass_short'], true) ? 'alert-danger' : 'alert-success' ?> border-0 shadow-sm rounded-4 mb-4">
+            <i class="fa <?= in_array($profile_message, ['pass_error', 'pass_short'], true) ? 'fa-circle-exclamation' : 'fa-circle-check' ?> me-2"></i>
+            <?= $profile_message === 'updated' ? 'Profile updated successfully.' : ($profile_message === 'pass_success' ? 'Password changed successfully.' : ($profile_message === 'pass_short' ? 'New password must contain at least 6 characters.' : 'Incorrect current password.')) ?>
         </div>
     <?php endif; ?>
 
     <div class="row g-4">
         <!-- Left: Basic Info -->
         <div class="col-lg-4">
-            <div class="card stat-card border-0 p-4 text-center">
+            <div class="card stat-card border-0 p-4 text-center nurse-profile-summary">
                 <div class="position-relative d-inline-block mx-auto mb-3">
-                    <img src="<?= !empty($me['profile_pic']) ? $me['profile_pic'] : 'https://ui-avatars.com/api/?name='.urlencode($me['full_name']) ?>" 
-                         class="rounded-circle shadow" style="width: 120px; height: 120px; object-fit: cover;">
+                    <img src="<?= htmlspecialchars($profile_photo) ?>?v=<?= time() ?>" class="rounded-circle shadow nurse-profile-avatar" alt="Profile photo">
                     <span class="position-absolute bottom-0 end-0 bg-primary text-white p-2 rounded-circle shadow-sm" style="cursor:pointer">
                         <i class="fa fa-camera"></i>
                     </span>
                 </div>
                 <h4 class="fw-bold mb-1"><?= $me['full_name'] ?></h4>
                 <p class="text-muted small">Registered Nurse (RN)</p>
+                <span class="nurse-role-pill"><i class="fa fa-user-nurse me-2"></i>Clinical staff</span>
                 <div class="bg-light rounded-4 p-3 mt-2 text-start">
                     <div class="d-flex justify-content-between small mb-2">
                         <span class="text-muted">Staff ID:</span>
@@ -532,7 +589,7 @@ $finished_count = mysqli_num_rows($history);
 
         <!-- Right: Settings Tabs -->
         <div class="col-lg-8">
-            <div class="card stat-card border-0 p-4">
+            <div class="card stat-card border-0 p-4 nurse-settings-card">
                 <ul class="nav nav-pills mb-4 bg-light p-2 rounded-3" id="profileTabs">
                     <li class="nav-item flex-fill">
                         <button class="nav-link active w-100 fw-bold" data-bs-toggle="pill" data-bs-target="#edit-profile">Details</button>
@@ -548,28 +605,29 @@ $finished_count = mysqli_num_rows($history);
                 <div class="tab-content">
                    <!-- Tab 1: Edit Profile -->
 <div class="tab-pane fade show active" id="edit-profile">
-    <form method="POST">
+    <form method="POST" enctype="multipart/form-data">
         <input type="hidden" name="action" value="update_nurse_profile">
+        <div class="nurse-upload-strip mb-4">
+            <img src="<?= htmlspecialchars($profile_photo) ?>" class="nurse-upload-avatar" alt="Current profile photo">
+            <div class="flex-grow-1"><strong>Profile photo</strong><small class="d-block text-muted">JPG, PNG, or WEBP image</small></div>
+            <label class="btn btn-outline-primary rounded-pill"> <i class="fa fa-camera me-2"></i>Choose photo<input type="file" name="profile_image" accept=".jpg,.jpeg,.png,.webp" hidden></label>
+        </div>
         <div class="row g-3">
             <div class="col-md-6">
                 <label class="small fw-bold text-muted">Full Name</label>
                 <!-- Added ?? '' to prevent the error -->
-                <input type="text" name="full_name" class="form-control" value="<?= $me['full_name'] ?? '' ?>">
+                <input type="text" name="full_name" class="form-control nurse-modern-input" value="<?= htmlspecialchars($me['full_name'] ?? '') ?>" required>
             </div>
             <div class="col-md-6">
                 <label class="small fw-bold text-muted">Email Address</label>
                 <!-- Added ?? '' to prevent the error -->
-                <input type="email" name="email" class="form-control" value="<?= $me['email'] ?? '' ?>">
+                <input type="email" name="email" class="form-control nurse-modern-input" value="<?= htmlspecialchars($me['email'] ?? '') ?>" required>
             </div>
             <div class="col-md-12">
-                <label class="small fw-bold text-muted">Specialization</label>
-                <select name="specialization" class="form-control">
-                    <!-- Added logic to keep existing value selected if it exists -->
-                    <option <?= ($me['specialization'] ?? '') == 'Emergency Care' ? 'selected' : '' ?>>Emergency Care</option>
-                    <option <?= ($me['specialization'] ?? '') == 'Pediatrics' ? 'selected' : '' ?>>Pediatrics</option>
-                    <option <?= ($me['specialization'] ?? '') == 'Intensive Care (ICU)' ? 'selected' : '' ?>>Intensive Care (ICU)</option>
-                    <option <?= ($me['specialization'] ?? '') == 'General Medicine' ? 'selected' : '' ?>>General Medicine</option>
-                </select>
+                <label class="small fw-bold text-muted">Department</label>
+                <input type="text" class="form-control nurse-modern-input bg-light"
+                       value="<?= htmlspecialchars($me['department'] ?? 'Not set') ?>" readonly>
+                <small class="text-muted">Department can only be changed by an administrator.</small>
             </div>
         </div>
         <button type="submit" class="btn btn-primary rounded-pill px-4 mt-4 fw-bold">Save Changes</button>
@@ -582,11 +640,11 @@ $finished_count = mysqli_num_rows($history);
                             <input type="hidden" name="action" value="change_password">
                             <div class="mb-3">
                                 <label class="small fw-bold text-muted">Current Password</label>
-                                <input type="password" name="current_pass" class="form-control" required>
+                                <input type="password" name="current_pass" class="form-control nurse-modern-input" required>
                             </div>
                             <div class="mb-3">
                                 <label class="small fw-bold text-muted">New Password</label>
-                                <input type="password" name="new_pass" class="form-control" required>
+                                <input type="password" name="new_pass" class="form-control nurse-modern-input" minlength="6" required>
                             </div>
                             <div class="form-check form-switch mb-4">
                                 <input class="form-check-input" type="checkbox" id="2fa">
@@ -624,6 +682,21 @@ $finished_count = mysqli_num_rows($history);
             </div>
         </div>
     </div>
+
+<style>
+    .nurse-profile-eyebrow { font-size:.72rem; letter-spacing:1.5px; font-weight:800; }
+    .nurse-profile-summary { background:linear-gradient(180deg,#eef2ff,#fff 48%); border-radius:24px; }
+    .nurse-profile-avatar { width:120px; height:120px; object-fit:cover; border:5px solid white; }
+    .nurse-role-pill { display:inline-block; color:#4338ca; background:#e0e7ff; border-radius:999px; padding:8px 14px; font-size:.78rem; font-weight:700; }
+    .nurse-settings-card { border-radius:24px; }
+    .nurse-settings-card .nav-pills .nav-link.active { background:#6366f1; box-shadow:0 5px 14px rgba(99,102,241,.2); }
+    .nurse-settings-card .nav-pills .nav-link { color:#475569; }
+    .nurse-upload-strip { display:flex; align-items:center; gap:14px; padding:14px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:16px; }
+    .nurse-upload-avatar { width:54px; height:54px; object-fit:cover; border-radius:15px; }
+    .nurse-modern-input { border-color:#dbe4ef; background:#f8fafc; border-radius:12px; }
+    .nurse-modern-input:focus { border-color:#6366f1; box-shadow:0 0 0 4px rgba(99,102,241,.12); background:#fff; }
+    @media (max-width:575px) { .nurse-upload-strip { flex-wrap:wrap; align-items:flex-start; } }
+</style>
 
         <?php endif; ?>
 

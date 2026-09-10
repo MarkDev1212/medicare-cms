@@ -35,6 +35,31 @@ if (isset($_POST['action']) && $_POST['action'] === 'request_payment') {
     exit;
 }
 
+// --- DELETE NEW OR WAITING ORDERS ---
+if (isset($_POST['action']) && $_POST['action'] === 'delete_order') {
+    $rid = (int)($_POST['record_id'] ?? 0);
+
+    mysqli_begin_transaction($conn);
+    $order = mysqli_fetch_assoc(mysqli_query($conn, "SELECT status FROM prescriptions WHERE id = '$rid'"));
+    $allowed_statuses = ['New', 'Pending Payment'];
+
+    if ($order && in_array($order['status'], $allowed_statuses, true)) {
+        $delete_items = mysqli_query($conn, "DELETE FROM prescription_items WHERE prescription_id = '$rid'");
+        $delete_bill = mysqli_query($conn, "DELETE FROM billing WHERE reference_id = '$rid' AND bill_type = 'Pharmacy' AND payment_status = 'Unpaid'");
+        $delete_order = mysqli_query($conn, "DELETE FROM prescriptions WHERE id = '$rid' AND status IN ('New', 'Pending Payment')");
+
+        if ($delete_items && $delete_bill && $delete_order) {
+            mysqli_commit($conn);
+            header("Location: pharmacist.php?view=prescriptions&msg=order_deleted");
+            exit;
+        }
+    }
+
+    mysqli_rollback($conn);
+    header("Location: pharmacist.php?view=prescriptions&msg=order_not_deleted");
+    exit;
+}
+
 // --- HANDLE REPORTS (PRESERVED) ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'submit_report') {
     $title = mysqli_real_escape_string($conn, $_POST['title']);
@@ -71,10 +96,48 @@ if ($chart_res) { while($r = mysqli_fetch_assoc($chart_res)) { $hourly_values[(i
 
 // PROFILE & PASSWORD (PRESERVED)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_profile') {
-    $name = mysqli_real_escape_string($conn, $_POST['fullname']);
-    $email = mysqli_real_escape_string($conn, $_POST['email']);
-    mysqli_query($conn, "UPDATE users SET full_name='$name', email='$email' WHERE id = '$user_id'");
+    $name = mysqli_real_escape_string($conn, trim($_POST['fullname'] ?? ''));
+    $email = mysqli_real_escape_string($conn, trim($_POST['email'] ?? ''));
+    $update_sql = "UPDATE users SET full_name='$name', email='$email'";
+
+    if (!empty($_FILES['profile_image']['name'])) {
+        $extension = strtolower(pathinfo($_FILES['profile_image']['name'], PATHINFO_EXTENSION));
+        $allowed_extensions = ['jpg', 'jpeg', 'png', 'webp'];
+        if (in_array($extension, $allowed_extensions, true)) {
+            $upload_dir = 'uploads/';
+            if (!is_dir($upload_dir)) {
+                mkdir($upload_dir, 0777, true);
+            }
+            $filename = 'pharmacist_' . $user_id . '_' . time() . '.' . $extension;
+            if (move_uploaded_file($_FILES['profile_image']['tmp_name'], $upload_dir . $filename)) {
+                $safe_filename = mysqli_real_escape_string($conn, $filename);
+                $update_sql .= ", profile_pic='$safe_filename'";
+            }
+        }
+    }
+
+    mysqli_query($conn, $update_sql . " WHERE id = '$user_id'");
+    $_SESSION['fullname'] = $name;
     header("Location: pharmacist.php?view=profile&msg=profile_updated"); exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'change_password') {
+    $current_password = $_POST['current_password'] ?? '';
+    $new_password = $_POST['new_password'] ?? '';
+    $confirm_password = $_POST['confirm_password'] ?? '';
+    $password_result = mysqli_query($conn, "SELECT password FROM users WHERE id = '$user_id'");
+    $password_user = mysqli_fetch_assoc($password_result);
+
+    if (!$password_user || !password_verify($current_password, $password_user['password'])) {
+        header("Location: pharmacist.php?view=profile&msg=pass_error"); exit;
+    }
+    if ($new_password !== $confirm_password || strlen($new_password) < 6) {
+        header("Location: pharmacist.php?view=profile&msg=pass_mismatch"); exit;
+    }
+
+    $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
+    mysqli_query($conn, "UPDATE users SET password='$hashed_password' WHERE id = '$user_id'");
+    header("Location: pharmacist.php?view=profile&msg=pass_success"); exit;
 }
 ?>
 
@@ -274,6 +337,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         ORDER BY p.created_at DESC"); 
     ?>
 
+    <?php if (isset($_GET['msg']) && $_GET['msg'] === 'order_deleted'): ?>
+        <div class="alert alert-success border-0 shadow-sm rounded-4">
+            <i class="fa fa-check-circle me-2"></i> Order deleted successfully.
+        </div>
+    <?php elseif (isset($_GET['msg']) && $_GET['msg'] === 'order_not_deleted'): ?>
+        <div class="alert alert-danger border-0 shadow-sm rounded-4">
+            <i class="fa fa-lock me-2"></i> Only new or waiting orders can be deleted.
+        </div>
+    <?php endif; ?>
+
     <!-- Check if there are any active orders -->
     <?php if ($prescriptions && mysqli_num_rows($prescriptions) > 0): ?>
         
@@ -381,6 +454,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         <input type="hidden" name="record_id" value="<?= $rx['id'] ?>"> <!-- Add this line -->
         <button type="submit" class="btn btn-success w-100 rounded-pill py-2">
             <i class="fa fa-check-double me-2"></i> Confirm Final Dispensing
+        </button>
+    </form>
+<?php endif; ?>
+
+<?php if (in_array($rx['status'], ['New', 'Pending Payment'], true)): ?>
+    <form method="POST" class="mt-2" onsubmit="return confirm('Delete this order? This action cannot be undone.');">
+        <input type="hidden" name="action" value="delete_order">
+        <input type="hidden" name="record_id" value="<?= (int)$rx['id'] ?>">
+        <button type="submit" class="btn btn-outline-danger w-100 rounded-pill py-2">
+            <i class="fa fa-trash-can me-2"></i> Delete Order
         </button>
     </form>
 <?php endif; ?>
@@ -498,107 +581,108 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 
 <?php elseif ($view === 'profile'): ?>
-    <div class="mb-4">
-        <h2 class="fw-bold">Account Settings</h2>
-        <p class="text-muted">Manage your pharmacy professional profile and security.</p>
+    <?php
+        $profile_photo = (!empty($me['profile_pic']) && file_exists('uploads/' . $me['profile_pic']))
+            ? 'uploads/' . $me['profile_pic']
+            : 'https://ui-avatars.com/api/?name=' . urlencode($me['full_name']) . '&background=10b981&color=fff&size=256';
+        $profile_message = $_GET['msg'] ?? '';
+    ?>
+    <div class="profile-hero mb-4">
+        <div>
+            <span class="profile-eyebrow"><i class="fa fa-sliders me-2"></i>ACCOUNT CENTER</span>
+            <h2 class="fw-bold mb-2">Your professional profile</h2>
+            <p class="mb-0">Keep your identity, contact details, and access credentials up to date.</p>
+        </div>
+        <div class="profile-hero-mark"><i class="fa fa-user-shield"></i></div>
     </div>
 
-    <?php if (isset($_GET['msg'])): ?>
-        <div class="alert alert-primary border-0 shadow-sm rounded-4 py-3 mb-4">
-            <?php 
-                if($_GET['msg'] == 'profile_updated') echo '<i class="fa fa-check-circle me-2"></i> Profile information updated successfully.';
-                if($_GET['msg'] == 'pass_success') echo '<i class="fa fa-shield-check me-2"></i> Password changed successfully.';
-                if($_GET['msg'] == 'pass_error') echo '<i class="fa fa-times-circle me-2"></i> Current password does not match.';
-            ?>
+    <?php if ($profile_message): ?>
+        <div class="alert <?= in_array($profile_message, ['pass_error', 'pass_mismatch'], true) ? 'alert-danger' : 'alert-success' ?> border-0 shadow-sm rounded-4 d-flex align-items-center mb-4">
+            <i class="fa <?= in_array($profile_message, ['pass_error', 'pass_mismatch'], true) ? 'fa-circle-exclamation' : 'fa-circle-check' ?> me-2"></i>
+            <?= $profile_message === 'profile_updated' ? 'Profile details saved successfully.' : ($profile_message === 'pass_success' ? 'Password changed successfully.' : ($profile_message === 'pass_mismatch' ? 'New passwords must match and contain at least 6 characters.' : 'Current password does not match.')) ?>
         </div>
     <?php endif; ?>
 
     <div class="row g-4">
-        <!-- Sidebar Tabs -->
-        <div class="col-md-4 col-lg-3">
-            <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
-                <div class="nav flex-column nav-pills" id="v-pills-tab" role="tablist">
-                    <button class="nav-link active text-start rounded-3 mb-2" data-bs-toggle="pill" data-bs-target="#profile-info">
-                        <i class="fa fa-id-card me-2"></i> Personal Info
-                    </button>
-                    <button class="nav-link text-start rounded-3 mb-2" data-bs-toggle="pill" data-bs-target="#profile-security">
-                        <i class="fa fa-lock me-2"></i> Security
-                    </button>
+        <div class="col-xl-4">
+            <div class="profile-card profile-summary h-100">
+                <div class="profile-summary-top">
+                    <span class="status-dot"><i class="fa fa-circle"></i> Active account</span>
+                    <img src="<?= htmlspecialchars($profile_photo) ?>" class="profile-avatar" alt="Profile photo">
+                    <h3 class="fw-bold mb-1"><?= htmlspecialchars($me['full_name']) ?></h3>
+                    <p class="text-muted mb-3"><?= htmlspecialchars($me['email'] ?? 'No email configured') ?></p>
+                    <span class="role-pill"><i class="fa fa-prescription-bottle-medical me-2"></i>Pharmacy Professional</span>
+                </div>
+                <div class="profile-summary-meta">
+                    <div><span>Account role</span><strong><?= htmlspecialchars($me['role']) ?></strong></div>
+                    <div><span>Workspace</span><strong>MediCare CMS</strong></div>
+                    <div><span>Access</span><strong class="text-success">Verified</strong></div>
                 </div>
             </div>
         </div>
 
-        <!-- Tab Content -->
-        <div class="col-md-8 col-lg-9">
-            <div class="tab-content bg-white p-4 rounded-4 shadow-sm border-0">
-                
-                <!-- TAB 1: PERSONAL INFO -->
-                <div class="tab-pane fade show active" id="profile-info">
-                    <h5 class="fw-bold mb-4">Update Profile Details</h5>
-                    <form method="POST" enctype="multipart/form-data">
-                        <input type="hidden" name="action" value="update_profile">
-                        
-                        <div class="d-flex align-items-center mb-4">
-                            <div class="position-relative">
-                                <?php 
-                                    $pic = (!empty($me['profile_pic']) && file_exists("uploads/".$me['profile_pic'])) ? "uploads/".$me['profile_pic'] : "https://ui-avatars.com/api/?name=".urlencode($me['full_name'])."&background=10b981&color=fff";
-                                ?>
-                                <img src="<?= $pic ?>" class="rounded-circle border shadow-sm" style="width: 100px; height: 100px; object-fit: cover;">
-                            </div>
-                            <div class="ms-4">
-                                <label class="small fw-bold text-muted d-block mb-1">Profile Photo</label>
-                                <input type="file" name="profile_image" class="form-control form-control-sm" accept="image/*">
-                                <small class="text-muted">Recommended: Square JPG/PNG (Max 2MB)</small>
-                            </div>
-                        </div>
-
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <label class="small fw-bold text-muted">Full Legal Name</label>
-                                <input type="text" name="fullname" class="form-control bg-light border-0" value="<?= htmlspecialchars($me['full_name']) ?>" required>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="small fw-bold text-muted">Professional Email</label>
-                                <input type="email" name="email" class="form-control bg-light border-0" value="<?= htmlspecialchars($me['email'] ?? '') ?>" required>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="small fw-bold text-muted">System Role</label>
-                                <input type="text" class="form-control bg-light border-0" value="<?= $me['role'] ?>" readonly>
-                            </div>
-                        </div>
-                        <button type="submit" class="btn btn-primary rounded-pill px-5 mt-4 fw-bold">Update Profile</button>
-                    </form>
+        <div class="col-xl-8">
+            <div class="profile-card p-4 p-lg-5 mb-4">
+                <div class="section-heading">
+                    <div class="section-icon"><i class="fa fa-id-card"></i></div>
+                    <div><h5 class="fw-bold mb-1">Personal information</h5><p class="text-muted small mb-0">Details shown across your pharmacy workspace.</p></div>
                 </div>
+                <form method="POST" enctype="multipart/form-data">
+                    <input type="hidden" name="action" value="update_profile">
+                    <div class="upload-strip mb-4">
+                        <img src="<?= htmlspecialchars($profile_photo) ?>" class="upload-avatar" alt="Current profile photo">
+                        <div class="flex-grow-1"><strong>Profile photo</strong><small class="d-block text-muted">Use a clear JPG, PNG, or WEBP image.</small></div>
+                        <label class="btn btn-outline-success rounded-pill px-3"><i class="fa fa-camera me-2"></i>Choose photo<input type="file" name="profile_image" accept=".jpg,.jpeg,.png,.webp" hidden></label>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="field-label">Full name</label><input type="text" name="fullname" class="form-control modern-input" value="<?= htmlspecialchars($me['full_name']) ?>" required></div>
+                        <div class="col-md-6"><label class="field-label">Professional email</label><input type="email" name="email" class="form-control modern-input" value="<?= htmlspecialchars($me['email'] ?? '') ?>" required></div>
+                        <div class="col-md-6"><label class="field-label">System role</label><input type="text" class="form-control modern-input" value="<?= htmlspecialchars($me['role']) ?>" readonly></div>
+                    </div>
+                    <button type="submit" class="btn btn-success rounded-pill px-4 mt-4 fw-bold"><i class="fa fa-check me-2"></i>Save changes</button>
+                </form>
+            </div>
 
-                <!-- TAB 2: SECURITY -->
-                <div class="tab-pane fade" id="profile-security">
-                    <h5 class="fw-bold mb-4">Change Password</h5>
-                    <form method="POST">
-                        <input type="hidden" name="action" value="change_password">
-                        <div class="row g-3">
-                            <div class="col-md-12">
-                                <label class="small fw-bold text-muted">Current Password</label>
-                                <input type="password" name="current_pass" class="form-control bg-light border-0" required>
-                            </div>
-                            <div class="col-md-12">
-                                <label class="small fw-bold text-muted">New Password</label>
-                                <input type="password" name="new_pass" class="form-control bg-light border-0" required minlength="6">
-                            </div>
-                        </div>
-                        <button type="submit" class="btn btn-dark rounded-pill px-5 mt-4 fw-bold">Change Password</button>
-                    </form>
-                </div>
-
+            <div class="profile-card p-4 p-lg-5">
+                <div class="section-heading"><div class="section-icon security"><i class="fa fa-shield-halved"></i></div><div><h5 class="fw-bold mb-1">Security</h5><p class="text-muted small mb-0">Protect your account with a strong password.</p></div></div>
+                <form method="POST">
+                    <input type="hidden" name="action" value="change_password">
+                    <div class="row g-3">
+                        <div class="col-md-4"><label class="field-label">Current password</label><input type="password" name="current_password" class="form-control modern-input" required></div>
+                        <div class="col-md-4"><label class="field-label">New password</label><input type="password" name="new_password" class="form-control modern-input" minlength="6" required></div>
+                        <div class="col-md-4"><label class="field-label">Confirm password</label><input type="password" name="confirm_password" class="form-control modern-input" minlength="6" required></div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mt-4"><small class="text-muted"><i class="fa fa-lock me-1"></i>Minimum 6 characters</small><button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold"><i class="fa fa-key me-2"></i>Update password</button></div>
+                </form>
             </div>
         </div>
     </div>
 
 <style>
-    .nav-pills .nav-link.active {
-        background-color: #10b981 !important; /* Green pharmacy theme */
-        box-shadow: 0 4px 10px rgba(16, 185, 129, 0.2);
-    }
-    .nav-pills .nav-link { color: #475569; font-weight: 600; }
+    .profile-hero { background: linear-gradient(120deg, #064e3b, #10b981); color: white; border-radius: 24px; padding: 32px 36px; display:flex; justify-content:space-between; align-items:center; overflow:hidden; }
+    .profile-hero p { color: rgba(255,255,255,.76); }
+    .profile-eyebrow { font-size:.72rem; letter-spacing:1.5px; font-weight:800; opacity:.8; }
+    .profile-hero-mark { font-size:5rem; opacity:.16; margin-right:20px; }
+    .profile-card { background:#fff; border:1px solid #e2e8f0; border-radius:24px; box-shadow:0 12px 30px rgba(15,23,42,.06); }
+    .profile-summary { overflow:hidden; }
+    .profile-summary-top { background:linear-gradient(180deg,#ecfdf5,#fff); text-align:center; padding:30px 24px 26px; }
+    .profile-avatar { width:116px; height:116px; object-fit:cover; border-radius:50%; border:5px solid white; box-shadow:0 8px 20px rgba(16,185,129,.25); display:block; margin:18px auto 16px; }
+    .status-dot { color:#047857; background:#d1fae5; border-radius:999px; padding:6px 12px; font-size:.75rem; font-weight:700; }
+    .status-dot i { font-size:.5rem; vertical-align:middle; margin-right:4px; }
+    .role-pill { display:inline-block; color:#047857; background:#d1fae5; border-radius:999px; padding:8px 14px; font-size:.78rem; font-weight:700; }
+    .profile-summary-meta { padding:20px 24px; }
+    .profile-summary-meta div { display:flex; justify-content:space-between; border-bottom:1px solid #f1f5f9; padding:11px 0; font-size:.85rem; }
+    .profile-summary-meta div:last-child { border-bottom:0; }
+    .profile-summary-meta span { color:#94a3b8; }
+    .section-heading { display:flex; gap:14px; align-items:center; margin-bottom:26px; }
+    .section-icon { width:42px; height:42px; border-radius:13px; display:flex; align-items:center; justify-content:center; color:#047857; background:#d1fae5; }
+    .section-icon.security { color:#334155; background:#e2e8f0; }
+    .field-label { color:#64748b; font-size:.72rem; font-weight:800; text-transform:uppercase; letter-spacing:.6px; margin-bottom:7px; }
+    .modern-input { border:1px solid #e2e8f0; border-radius:12px; padding:11px 13px; background:#f8fafc; }
+    .modern-input:focus { border-color:#10b981; box-shadow:0 0 0 4px rgba(16,185,129,.12); background:#fff; }
+    .upload-strip { display:flex; align-items:center; gap:14px; padding:14px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:16px; }
+    .upload-avatar { width:52px; height:52px; border-radius:15px; object-fit:cover; }
+    @media (max-width: 575px) { .profile-hero { padding:24px; } .profile-hero-mark { display:none; } .upload-strip { align-items:flex-start; flex-wrap:wrap; } }
 </style>
 
 

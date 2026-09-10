@@ -92,15 +92,28 @@ if (isset($_POST['action']) && $_POST['action'] === 'save_user') {
     $id = $_POST['target_id'];
     $name = mysqli_real_escape_string($conn, $_POST['fullname']);
     $email = mysqli_real_escape_string($conn, $_POST['email']);
+    $phone = mysqli_real_escape_string($conn, trim($_POST['phone'] ?? ''));
+    $address = mysqli_real_escape_string($conn, trim($_POST['address'] ?? ''));
     $user = mysqli_real_escape_string($conn, $_POST['username']);
     $role = $_POST['role'];
     $status = $_POST['status']; // This handles Active/Blocked
-    $dept = ($role === 'Doctor' || $role === 'Nurse') ? $_POST['department'] : NULL;
+    $dept = ($role === 'Doctor' || $role === 'Nurse')
+        ? mysqli_real_escape_string($conn, trim($_POST['department'] ?? ''))
+        : NULL;
+    $emergency_name = mysqli_real_escape_string($conn, trim($_POST['emergency_name'] ?? ''));
+    $emergency_relationship = mysqli_real_escape_string($conn, trim($_POST['emergency_relationship'] ?? ''));
+    $emergency_phone = mysqli_real_escape_string($conn, trim($_POST['emergency_phone'] ?? ''));
+    $professional_license_number = mysqli_real_escape_string($conn, trim($_POST['professional_license_number'] ?? ''));
+    $issuing_authority = mysqli_real_escape_string($conn, trim($_POST['issuing_authority'] ?? ''));
+    $license_expiry_date = mysqli_real_escape_string($conn, trim($_POST['license_expiry_date'] ?? ''));
+    $bls_cpr = isset($_POST['bls_cpr']) ? 1 : 0;
+    $acls_pals = isset($_POST['acls_pals']) ? 1 : 0;
+    $specialized_certifications = mysqli_real_escape_string($conn, trim($_POST['specialized_certifications'] ?? ''));
     $pass = $_POST['password'];
 
     if (!empty($id)) {
         // UPDATE EXISTING USER
-        $query = "UPDATE users SET full_name='$name', email='$email', username='$user', role='$role', status='$status', department='$dept'";
+        $query = "UPDATE users SET full_name='$name', email='$email', phone='$phone', address='$address', username='$user', role='$role', status='$status', department='$dept', emergency_name='$emergency_name', emergency_relationship='$emergency_relationship', emergency_phone='$emergency_phone', professional_license_number='$professional_license_number', issuing_authority='$issuing_authority', license_expiry_date=NULLIF('$license_expiry_date', ''), bls_cpr='$bls_cpr', acls_pals='$acls_pals', specialized_certifications='$specialized_certifications'";
         if (!empty($pass)) {
             $hashed = password_hash($pass, PASSWORD_DEFAULT);
             $query .= ", password='$hashed'";
@@ -109,8 +122,8 @@ if (isset($_POST['action']) && $_POST['action'] === 'save_user') {
     } else {
         // INSERT NEW USER
         $hashed = password_hash($pass, PASSWORD_DEFAULT);
-        $query = "INSERT INTO users (full_name, email, username, password, role, status, department) 
-                  VALUES ('$name', '$email', '$user', '$hashed', '$role', '$status', '$dept')";
+        $query = "INSERT INTO users (full_name, email, phone, address, username, password, role, status, department, emergency_name, emergency_relationship, emergency_phone, professional_license_number, issuing_authority, license_expiry_date, bls_cpr, acls_pals, specialized_certifications)
+              VALUES ('$name', '$email', '$phone', '$address', '$user', '$hashed', '$role', '$status', '$dept', '$emergency_name', '$emergency_relationship', '$emergency_phone', '$professional_license_number', '$issuing_authority', NULLIF('$license_expiry_date', ''), '$bls_cpr', '$acls_pals', '$specialized_certifications')";
     }
 
     if (mysqli_query($conn, $query)) {
@@ -266,13 +279,20 @@ $total_rev = $reg_rev + $med_rev + $lab_rev;
 
 // --- RESET FINANCIAL RECORDS ---
 if (isset($_POST['action']) && $_POST['action'] === 'clear_all_revenue') {
-    // Only delete 'Paid' records so that current unpaid bills are not lost
-    $clear_sql = "DELETE FROM billing WHERE payment_status = 'Paid'";
-    
-    if (mysqli_query($conn, $clear_sql)) {
+    // Only clear confirmed revenue; unpaid bills and staff reports remain intact.
+    mysqli_begin_transaction($conn);
+    $clear_billing = mysqli_query($conn, "DELETE FROM billing WHERE payment_status = 'Paid'");
+    $clear_lab = mysqli_query($conn, "DELETE FROM lab_requests WHERE status = 'Paid'");
+
+    if ($clear_billing && $clear_lab) {
+        mysqli_commit($conn);
         header("Location: admin.php?view=revenue&msg=finance_cleared");
         exit;
     }
+
+    mysqli_rollback($conn);
+    header("Location: admin.php?view=revenue&msg=finance_clear_failed");
+    exit;
 }
 
 $admin_reports = mysqli_query($conn, "SELECT r.*, u.full_name FROM staff_reports r JOIN users u ON r.user_id = u.id ORDER BY r.created_at DESC");
@@ -954,7 +974,7 @@ $admin_reports = mysqli_query($conn, "SELECT r.*, u.full_name FROM staff_reports
 </main>
 
     <div class="modal fade" id="userModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <form class="modal-content border-0 rounded-4 shadow-lg" method="POST">
             <div class="modal-header bg-dark text-white p-4">
                 <h5 class="fw-bold mb-0" id="m_title">System User Registration</h5>
@@ -971,6 +991,29 @@ $admin_reports = mysqli_query($conn, "SELECT r.*, u.full_name FROM staff_reports
                 <div class="mb-3">
                     <label class="small fw-bold mb-1">Email Address</label>
                     <input type="email" name="email" id="m_email" class="form-control" required>
+                </div>
+                <h6 class="text-uppercase text-muted fw-bold small border-bottom pb-2 mt-4">Part I: Personal &amp; Emergency Information</h6>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="small fw-bold mb-1">Phone Number</label>
+                        <input type="text" name="phone" id="m_phone" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="small fw-bold mb-1">Residential Address</label>
+                        <input type="text" name="address" id="m_address" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="small fw-bold mb-1">Emergency Contact Name</label>
+                        <input type="text" name="emergency_name" id="m_emergency_name" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="small fw-bold mb-1">Relationship</label>
+                        <input type="text" name="emergency_relationship" id="m_emergency_relationship" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="small fw-bold mb-1">Emergency Phone</label>
+                        <input type="text" name="emergency_phone" id="m_emergency_phone" class="form-control">
+                    </div>
                 </div>
                 <div class="row mb-3">
                     <div class="col-md-6">
@@ -1004,15 +1047,40 @@ $admin_reports = mysqli_query($conn, "SELECT r.*, u.full_name FROM staff_reports
 
                 <div class="mb-3" id="dept_container" style="display: none;">
                     <label class="small fw-bold mb-1 text-primary">Specialization / Department</label>
-                    <select name="department" id="m_dept" class="form-select border-primary">
-                        <option value="">-- Select Specialty --</option>
-                        <option value="Cardiology">Cardiology</option>
-                        <option value="Pediatrics">Pediatrics</option>
-                        <option value="General Surgery">General Surgery</option>
-                        <option value="Emergency">Emergency</option>
-                        <option value="Pharmacy">Pharmacy</option>
-                        <option value="Laboratory">Laboratory</option>
-                    </select>
+                    <textarea name="department" id="m_dept" class="form-control border-primary" rows="3"
+                              placeholder="Enter the department or specialization"></textarea>
+                </div>
+
+                <h6 class="text-uppercase text-muted fw-bold small border-bottom pb-2 mt-4">Part II: Professional Credentials &amp; Licensing</h6>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="small fw-bold mb-1">Professional License Number</label>
+                        <input type="text" name="professional_license_number" id="m_license_number" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="small fw-bold mb-1">Issuing Board / Authority</label>
+                        <input type="text" name="issuing_authority" id="m_issuing_authority" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="small fw-bold mb-1">License Expiry Date</label>
+                        <input type="date" name="license_expiry_date" id="m_license_expiry" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="small fw-bold mb-2 d-block">Required Certifications</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="bls_cpr" id="m_bls_cpr" value="1">
+                            <label class="form-check-label small" for="m_bls_cpr">BLS / CPR</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="acls_pals" id="m_acls_pals" value="1">
+                            <label class="form-check-label small" for="m_acls_pals">ACLS / PALS</label>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <label class="small fw-bold mb-1">Specialized Clinical Certifications</label>
+                        <textarea name="specialized_certifications" id="m_specialized_certifications" class="form-control" rows="2"
+                                  placeholder="e.g., Phlebotomy, Radiology"></textarea>
+                    </div>
                 </div>
 
                 <div class="mb-3">
@@ -1123,16 +1191,16 @@ function markReportAsRead(reportId) {
 <script> function toggleDeptField() {
     const role = document.getElementById('m_role').value;
     const deptContainer = document.getElementById('dept_container');
-    const deptSelect = document.getElementById('m_dept');
+    const deptField = document.getElementById('m_dept');
 
     // Show department only for Doctor or Nurse
     if (role === 'Doctor' || role === 'Nurse') {
         deptContainer.style.display = 'block';
-        deptSelect.setAttribute('required', 'required');
+        deptField.setAttribute('required', 'required');
     } else {
         deptContainer.style.display = 'none';
-        deptSelect.removeAttribute('required');
-        deptSelect.value = ""; // Clear value if hidden
+        deptField.removeAttribute('required');
+        deptField.value = ""; // Clear value if hidden
     }
 }
 
@@ -1150,9 +1218,20 @@ function prepareUserModal(data = null) {
         document.getElementById('m_id').value = data.id;
         document.getElementById('m_name').value = data.full_name;
         document.getElementById('m_email').value = data.email;
+        document.getElementById('m_phone').value = data.phone || "";
+        document.getElementById('m_address').value = data.address || "";
+        document.getElementById('m_emergency_name').value = data.emergency_name || "";
+        document.getElementById('m_emergency_relationship').value = data.emergency_relationship || "";
+        document.getElementById('m_emergency_phone').value = data.emergency_phone || "";
         document.getElementById('m_user').value = data.username;
         document.getElementById('m_status').value = data.status;
         document.getElementById('m_dept').value = data.department || "";
+        document.getElementById('m_license_number').value = data.professional_license_number || "";
+        document.getElementById('m_issuing_authority').value = data.issuing_authority || "";
+        document.getElementById('m_license_expiry').value = data.license_expiry_date || "";
+        document.getElementById('m_bls_cpr').checked = Number(data.bls_cpr) === 1;
+        document.getElementById('m_acls_pals').checked = Number(data.acls_pals) === 1;
+        document.getElementById('m_specialized_certifications').value = data.specialized_certifications || "";
         document.getElementById('m_pass').required = false;
 
         if (data.role === 'Patient') {

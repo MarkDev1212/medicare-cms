@@ -96,8 +96,6 @@ if ($isLoggedIn) {
             <ul class="navbar-nav flex-row align-items-center gap-2">
                 <li class="nav-item d-none d-md-block"><a class="nav-link px-3" href="index.php">Home</a></li>
                 <li class="nav-item"><a class="nav-link px-3" href="features.php">features</a></li>
-                <!-- <li class="nav-item">
-                    <a class="btn btn-outline-primary rounded-pill px-3" href="register.php">Sign Up</a> -->
                 </li>
                 <li class="nav-item">
                     <!-- Preserved Dynamic Logic - Always labeled "Login" -->

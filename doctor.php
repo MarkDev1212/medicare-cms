@@ -11,6 +11,59 @@ $user_id = $_SESSION['user_id'];
 $view = $_GET['view'] ?? 'dashboard';
 
 // ==========================================
+// PROFILE & SECURITY HANDLERS
+// ==========================================
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+    if ($_POST['action'] === 'update_doctor_profile') {
+        $full_name = mysqli_real_escape_string($conn, trim($_POST['full_name'] ?? ''));
+        $email = mysqli_real_escape_string($conn, trim($_POST['email'] ?? ''));
+        $update_sql = "UPDATE users SET full_name='$full_name', email='$email'";
+
+        if (!empty($_FILES['profile_image']['name'])) {
+            $extension = strtolower(pathinfo($_FILES['profile_image']['name'], PATHINFO_EXTENSION));
+            $allowed_extensions = ['jpg', 'jpeg', 'png', 'webp'];
+            if (in_array($extension, $allowed_extensions, true)) {
+                $upload_dir = 'uploads/';
+                if (!is_dir($upload_dir)) {
+                    mkdir($upload_dir, 0777, true);
+                }
+                $filename = 'doctor_' . $user_id . '_' . time() . '.' . $extension;
+                if (move_uploaded_file($_FILES['profile_image']['tmp_name'], $upload_dir . $filename)) {
+                    $safe_filename = mysqli_real_escape_string($conn, $filename);
+                    $update_sql .= ", profile_pic='$safe_filename'";
+                }
+            }
+        }
+
+        mysqli_query($conn, $update_sql . " WHERE id='$user_id'");
+        $_SESSION['fullname'] = $full_name;
+        header('Location: doctor.php?view=profile&msg=updated');
+        exit;
+    }
+
+    if ($_POST['action'] === 'change_password') {
+        $current_password = $_POST['current_pass'] ?? '';
+        $new_password = $_POST['new_pass'] ?? '';
+        $user_record = mysqli_fetch_assoc(mysqli_query($conn, "SELECT password FROM users WHERE id='$user_id'"));
+
+        if (!$user_record || !password_verify($current_password, $user_record['password'])) {
+            header('Location: doctor.php?view=profile&msg=pass_error');
+            exit;
+        }
+        if (strlen($new_password) < 6) {
+            header('Location: doctor.php?view=profile&msg=pass_short');
+            exit;
+        }
+
+        $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
+        mysqli_query($conn, "UPDATE users SET password='$hashed_password' WHERE id='$user_id'");
+        header('Location: doctor.php?view=profile&msg=pass_success');
+        exit;
+    }
+}
+
+// ==========================================
 // 2. ACTION HANDLERS (POST REQUESTS)
 // ==========================================
 
@@ -137,17 +190,14 @@ if (isset($_POST['delete_report'])) {
     }
 }
 
-// 4. NEW: FETCH ONLY TODAY'S COMPLETED LAB RESULTS
-// This variable ensures that ONLY results from the current date are displayed to the doctor
+// 4. FETCH COMPLETED LAB RESULTS FOR THE ACTIVE PATIENT
 $current_lab_results = [];
 if (isset($_GET['treat_id'])) {
     $active_pid = (int)$_GET['treat_id'];
-    
-    // STRICT FILTER: status must be 'Completed' AND date must be TODAY (CURDATE)
+
     $lab_q = mysqli_query($conn, "SELECT * FROM lab_requests 
                                   WHERE patient_id = '$active_pid' 
                                   AND status = 'Completed' 
-                                  AND DATE(created_at) = CURDATE() 
                                   ORDER BY created_at DESC");
     
     if ($lab_q) {
@@ -315,8 +365,12 @@ tr.history-row {
 <aside class="sidebar">
     <!-- Profile Box -->
     <div class="sidebar-profile p-4 text-center border-bottom border-secondary border-opacity-10">
-        <?php $pic = !empty($me['profile_pic']) ? $me['profile_pic'] : 'https://ui-avatars.com/api/?name='.urlencode($me['full_name']).'&background=0076fe&color=fff'; ?>
-        <img src="<?= $pic ?>" class="sidebar-img rounded-circle mb-3" style="width: 80px; height: 80px; object-fit: cover; border: 3px solid #0076fe;">
+        <?php
+            $sidebar_photo = (!empty($me['profile_pic']) && file_exists('uploads/' . $me['profile_pic']))
+                ? 'uploads/' . $me['profile_pic']
+                : 'https://ui-avatars.com/api/?name=' . urlencode($me['full_name']) . '&background=0076fe&color=fff';
+        ?>
+        <img src="<?= htmlspecialchars($sidebar_photo) ?>?v=<?= time() ?>" class="sidebar-img rounded-circle mb-3" style="width: 80px; height: 80px; object-fit: cover; border: 3px solid #0076fe;">
         <h6 class="fw-bold mb-0">Dr. <?= explode(' ', $me['full_name'])[0] ?></h6>
         <span class="badge bg-success rounded-pill px-3 mt-2 small">In-Office</span>
     </div>
@@ -470,6 +524,14 @@ Pls: <?= htmlspecialchars($vitals['pulse'] ?? '--') ?> bpm
                                 <div class="mt-2 p-2 bg-success bg-opacity-10 rounded small border border-success border-opacity-25">
                                     <strong class="text-success"><i class="fa fa-microscope me-1"></i>Lab Finding:</strong> 
                                     <?= htmlspecialchars($lab['result_summary']) ?>
+                                    <?php if (!empty($lab['result_file'])): ?>
+                                        <?php $lab_file = basename($lab['result_file']); ?>
+                                        <div class="mt-2">
+                                            <a href="uploads/lab_results/<?= rawurlencode($lab_file) ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success">
+                                                <i class="fa fa-file-arrow-down me-1"></i> View Lab Attachment
+                                            </a>
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
                             <?php endif; ?>
                         </div>
@@ -856,33 +918,41 @@ function filterHistory() {
 
 
 <?php elseif ($view === 'profile'): ?>
-    <!-- Doctor Hero Section -->
-    <div class="card border-0 shadow-sm mb-4 bg-primary text-white overflow-hidden rounded-4" style="height: 200px;">
-        <div class="card-body d-flex align-items-center position-relative p-5">
+    <?php
+        $doctor_photo = (!empty($me['profile_pic']) && file_exists('uploads/' . $me['profile_pic']))
+            ? 'uploads/' . $me['profile_pic']
+            : 'https://ui-avatars.com/api/?name=' . urlencode($me['full_name']) . '&background=0076fe&color=fff&size=256';
+        $profile_message = $_GET['msg'] ?? '';
+    ?>
+    <div class="doctor-profile-hero mb-4">
+        <div class="card-body d-flex align-items-center position-relative p-4 p-lg-5">
             <div style="z-index: 2;">
-                <h1 class="fw-bold mb-1">Physician Profile</h1>
-                <p class="opacity-75 mb-0">Manage your clinical identity and account security credentials.</p>
+                <span class="doctor-profile-eyebrow"><i class="fa fa-stethoscope me-2"></i>PHYSICIAN ACCOUNT CENTER</span>
+                <h1 class="fw-bold mb-2">Your clinical profile</h1>
+                <p class="opacity-75 mb-0">Manage your identity, specialization, preferences, and security.</p>
             </div>
-            <!-- Decorative background icon -->
-            <i class="fa fa-user-md position-absolute end-0 bottom-0 opacity-25" style="font-size: 10rem; margin-right: -20px; margin-bottom: -30px;"></i>
+            <i class="fa fa-user-doctor doctor-profile-mark"></i>
         </div>
     </div>
 
     <!-- Messages -->
-    <?php if(isset($_GET['msg'])): ?>
-        <div class="alert alert-primary border-0 shadow-sm rounded-4 mb-4 d-flex align-items-center">
-            <i class="fa fa-info-circle me-3"></i>
+    <?php if($profile_message): ?>
+        <div class="alert <?= in_array($profile_message, ['pass_error', 'pass_short'], true) ? 'alert-danger' : 'alert-success' ?> border-0 shadow-sm rounded-4 mb-4 d-flex align-items-center">
+            <i class="fa <?= in_array($profile_message, ['pass_error', 'pass_short'], true) ? 'fa-circle-exclamation' : 'fa-circle-check' ?> me-3"></i>
             <div>
                 <?php
-                    if($_GET['msg'] == 'updated') echo 'Clinical details updated successfully!';
-                    if($_GET['msg'] == 'pass_success') echo 'Security password changed successfully!';
-                    if($_GET['msg'] == 'pass_error') echo 'Verification failed: Incorrect current password.';
+                    if($profile_message == 'updated') echo 'Clinical profile details updated successfully.';
+                    if($profile_message == 'pass_success') echo 'Security password changed successfully.';
+                    if($profile_message == 'pass_error') echo 'Verification failed: incorrect current password.';
+                    if($profile_message == 'pass_short') echo 'New password must contain at least 6 characters.';
                 ?>
             </div>
         </div>
     <?php endif; ?>
 
     <div class="row g-4">
+        <div class="col-xl-4">
+        <div class="doctor-summary-card h-100">
         <div class="position-relative d-inline-block mx-auto mb-3">
     <?php 
         // 1. Define the path
@@ -897,14 +967,24 @@ function filterHistory() {
             $display_pic = 'https://ui-avatars.com/api/?name=' . urlencode($me['full_name']) . '&background=0d6efd&color=fff';
         }
     ?>
-    <img src="<?= $display_pic ?>?v=<?= time() ?>" 
-         class="rounded-circle shadow-sm border border-4 border-white" 
+    <img src="<?= htmlspecialchars($doctor_photo) ?>?v=<?= time() ?>" 
+         class="doctor-profile-avatar" 
          style="width: 130px; height: 130px; object-fit: cover;">
 </div>
+        <h3 class="fw-bold mb-1"><?= htmlspecialchars($me['full_name']) ?></h3>
+        <p class="text-muted mb-3"><?= htmlspecialchars($me['email'] ?? 'No email configured') ?></p>
+        <span class="doctor-role-pill"><i class="fa fa-user-doctor me-2"></i><?= htmlspecialchars($me['role']) ?></span>
+        <div class="doctor-summary-meta mt-4">
+            <div><span>Department</span><strong><?= htmlspecialchars($me['department'] ?: 'Not set') ?></strong></div>
+            <div><span>Workspace</span><strong>MediCare CMS</strong></div>
+            <div><span>Access status</span><strong class="text-success">Verified</strong></div>
+        </div>
+        </div>
+        </div>
 
         <!-- Right Column: Settings Tabs -->
-        <div class="col-lg-8">
-            <div class="card border-0 shadow-sm p-4 rounded-4 h-100">
+        <div class="col-xl-8">
+            <div class="doctor-settings-card h-100">
                 <ul class="nav nav-tabs nav-tabs-custom mb-4 border-bottom-0 bg-light p-1 rounded-3" id="doctorTabs">
                     <li class="nav-item flex-fill">
                         <button class="nav-link active w-100 border-0 fw-bold py-2 rounded-3" data-bs-toggle="tab" data-bs-target="#tab-details">Details</button>
@@ -931,7 +1011,7 @@ function filterHistory() {
                 <div class="d-flex align-items-center gap-3">
                     <img src="<?= !empty($me['profile_pic']) ? 'uploads/'.$me['profile_pic'] : 'https://ui-avatars.com/api/?name='.urlencode($me['full_name']) ?>" 
                          class="rounded-circle border" style="width: 60px; height: 60px; object-fit: cover;">
-                    <input type="file" name="profile_image" class="form-control form-control-sm" accept="image/*">
+                            <input type="file" name="profile_image" class="form-control form-control-sm modern-doctor-input" accept=".jpg,.jpeg,.png,.webp">
                 </div>
                 <small class="text-muted">Allowed: JPG, PNG, WEBP</small>
             </div>
@@ -945,16 +1025,10 @@ function filterHistory() {
                 <input type="email" name="email" class="form-control rounded-3" value="<?= htmlspecialchars($me['email']) ?>" required>
             </div>
             <div class="col-12">
-                <label class="small fw-bold text-muted mb-1">Medical Specialization</label>
-                <select name="specialization" class="form-select rounded-3">
-                    <?php 
-                        $specs = ['General Practice', 'Cardiology', 'Pediatrics', 'Neurology', 'Surgery'];
-                        foreach($specs as $s):
-                            $selected = ($me['address'] == $s) ? 'selected' : '';
-                            echo "<option value='$s' $selected>$s</option>";
-                        endforeach;
-                    ?>
-                </select>
+                <label class="small fw-bold text-muted mb-1">Department</label>
+                <input type="text" class="form-control rounded-3 bg-light"
+                       value="<?= htmlspecialchars($me['department'] ?: 'Not set') ?>" readonly>
+                <small class="text-muted">Department can only be changed by an administrator.</small>
             </div>
         </div>
         <button type="submit" class="btn btn-primary rounded-pill px-4 mt-4 fw-bold shadow-sm">Save All Changes</button>
@@ -967,11 +1041,11 @@ function filterHistory() {
                             <input type="hidden" name="action" value="change_password">
                             <div class="mb-3">
                                 <label class="small fw-bold text-muted mb-1">Verify Current Password</label>
-                                <input type="password" name="current_pass" class="form-control rounded-3" required>
+                                <input type="password" name="current_pass" class="form-control rounded-3 modern-doctor-input" required>
                             </div>
                             <div class="mb-4">
                                 <label class="small fw-bold text-muted mb-1">New Secure Password</label>
-                                <input type="password" name="new_pass" class="form-control rounded-3" required minlength="6">
+                                <input type="password" name="new_pass" class="form-control rounded-3 modern-doctor-input" required minlength="6">
                                 <small class="text-muted">Min. 6 characters recommended.</small>
                             </div>
                             <button type="submit" class="btn btn-dark rounded-pill px-4 fw-bold">Update Security Key</button>
@@ -1005,6 +1079,24 @@ function filterHistory() {
             </div>
         </div>
     </div>
+<style>
+    .doctor-profile-hero { background: linear-gradient(120deg, #0f172a, #0076fe); color: white; border-radius: 24px; overflow: hidden; min-height: 190px; box-shadow: 0 18px 35px rgba(0,118,254,.16); }
+    .doctor-profile-eyebrow { font-size:.72rem; letter-spacing:1.5px; font-weight:800; opacity:.8; }
+    .doctor-profile-mark { position:absolute; right:30px; bottom:-25px; font-size:10rem; opacity:.13; }
+    .doctor-summary-card, .doctor-settings-card { background:#fff; border:1px solid #e2e8f0; border-radius:24px; box-shadow:0 12px 30px rgba(15,23,42,.06); }
+    .doctor-summary-card { padding:32px 24px; text-align:center; background:linear-gradient(180deg,#eff6ff,#fff 45%); }
+    .doctor-profile-avatar { display:block; margin:18px auto 18px; border-radius:50%; border:5px solid white; box-shadow:0 8px 24px rgba(0,118,254,.22); }
+    .doctor-role-pill { display:inline-block; color:#0757b8; background:#dbeafe; border-radius:999px; padding:8px 14px; font-size:.78rem; font-weight:700; }
+    .doctor-summary-meta { text-align:left; }
+    .doctor-summary-meta div { display:flex; justify-content:space-between; gap:16px; border-bottom:1px solid #e2e8f0; padding:12px 0; font-size:.82rem; }
+    .doctor-summary-meta div:last-child { border-bottom:0; }
+    .doctor-summary-meta span { color:#94a3b8; }
+    .doctor-settings-card { padding:24px; }
+    .modern-doctor-input { border-color:#dbe4ef; background:#f8fafc; }
+    .modern-doctor-input:focus { border-color:#0076fe; box-shadow:0 0 0 4px rgba(0,118,254,.12); background:#fff; }
+    .nav-tabs-custom .nav-link.active { background:#0076fe !important; color:white !important; box-shadow:0 5px 12px rgba(0,118,254,.18); }
+    @media (max-width:575px) { .doctor-profile-mark { display:none; } .doctor-settings-card { padding:16px; } }
+</style>
 <?php elseif ($view === 'success'): ?>
     <style>
         .full-screen-success {
