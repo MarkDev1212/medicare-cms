@@ -38,10 +38,42 @@ if (isset($_POST['update_profile'])) {
     $email = mysqli_real_escape_string($conn, $_POST['email']);
     $phone = mysqli_real_escape_string($conn, $_POST['phone']);
 
-    $update = "UPDATE users SET full_name = '$full_name', email = '$email', phone = '$phone' WHERE id = '$user_id'";
-    if (mysqli_query($conn, $update)) {
+    $profile_pic_sql = '';
+    if (isset($_FILES['profile_image']) && $_FILES['profile_image']['error'] !== UPLOAD_ERR_NO_FILE) {
+        $image = $_FILES['profile_image'];
+        $allowed_types = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/gif' => 'gif',
+            'image/webp' => 'webp'
+        ];
+        $image_type = (new finfo(FILEINFO_MIME_TYPE))->file($image['tmp_name']);
+
+        if ($image['error'] !== UPLOAD_ERR_OK || !isset($allowed_types[$image_type])) {
+            $update_error = "Please upload a valid JPG, PNG, GIF, or WEBP image.";
+        } elseif ($image['size'] > 5 * 1024 * 1024) {
+            $update_error = "Profile images must be 5 MB or smaller.";
+        } else {
+            $upload_dir = __DIR__ . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR;
+            if (!is_dir($upload_dir)) {
+                mkdir($upload_dir, 0755, true);
+            }
+            $file_name = 'finance_' . $user_id . '_' . time() . '.' . $allowed_types[$image_type];
+            if (move_uploaded_file($image['tmp_name'], $upload_dir . $file_name)) {
+                $profile_pic = 'uploads/' . $file_name;
+                $profile_pic_sql = ", profile_pic = '" . mysqli_real_escape_string($conn, $profile_pic) . "'";
+            } else {
+                $update_error = "The profile image could not be saved.";
+            }
+        }
+    }
+
+    $update = "UPDATE users SET full_name = '$full_name', email = '$email', phone = '$phone'$profile_pic_sql WHERE id = '$user_id'";
+    if (!$update_error && mysqli_query($conn, $update)) {
         $update_success = "Profile updated successfully!";
         header("Refresh:1"); 
+    } elseif (!$update_error) {
+        $update_error = "Profile could not be updated.";
     }
 }
 
@@ -711,7 +743,7 @@ $total_rev = $revenue;
                     <div class="p-4 d-flex align-items-end justify-content-between" style="margin-top: -60px;">
                         <div class="d-flex align-items-end">
                             <div class="rounded-circle border border-5 border-white bg-white shadow-sm overflow-hidden" style="width: 120px; height: 120px;">
-                                <img src="https://ui-avatars.com/api/?name=<?= urlencode($user['full_name']) ?>&background=random&size=128" class="img-fluid">
+                                <img src="<?= !empty($user['profile_pic']) ? htmlspecialchars($user['profile_pic']) : 'https://ui-avatars.com/api/?name=' . urlencode($user['full_name']) . '&background=random&size=128' ?>" class="img-fluid">
                             </div>
                             <div class="ms-3 mb-2">
                                 <h3 class="fw-bold mb-1"><?= $user['full_name'] ?></h3>
@@ -736,8 +768,11 @@ $total_rev = $revenue;
                 <?php if($update_success): ?>
                     <div class="alert alert-success border-0 small py-2"><?= $update_success ?></div>
                 <?php endif; ?>
+                <?php if($update_error): ?>
+                    <div class="alert alert-danger border-0 small py-2"><?= $update_error ?></div>
+                <?php endif; ?>
 
-                <form method="POST">
+                <form method="POST" enctype="multipart/form-data">
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-secondary text-uppercase">Full Name</label>
@@ -766,6 +801,11 @@ $total_rev = $revenue;
                                 <span class="input-group-text bg-light border-0"><i class="bi bi-at text-muted"></i></span>
                                 <input type="text" class="form-control bg-light border-0" value="<?= $user['username'] ?>" disabled>
                             </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-secondary text-uppercase">Profile Image</label>
+                            <input type="file" name="profile_image" class="form-control bg-light border-0" accept="image/jpeg,image/png,image/gif,image/webp">
+                            <small class="text-muted">JPG, PNG, GIF, or WEBP up to 5 MB.</small>
                         </div>
                     </div>
                     <div class="mt-4">
