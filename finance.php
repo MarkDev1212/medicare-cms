@@ -149,10 +149,12 @@ if (isset($_POST['action']) && ($_POST['action'] === 'pay_bill' || $_POST['actio
 
 // --- ACTIVATE PATIENT & COLLECT REGISTRATION FEE ---
 if (isset($_POST['action']) && $_POST['action'] === 'activate_patient') {
-    $pid = (int)$_POST['pid'];
-    $amount = (float)$_POST['amount'];
+    $pid = (int)($_POST['pid'] ?? 0);
+    $amount = (float)($_POST['amount'] ?? 0);
     if ($amount <= 0) { header("Location: finance.php?view=registrations&msg=error_amount"); exit; }
-    mysqli_query($conn, "UPDATE users SET status = 'Active' WHERE id = '$pid'");
+    $patient = mysqli_fetch_assoc(mysqli_query($conn, "SELECT id FROM users WHERE id = '$pid' AND role = 'Patient'"));
+    if (!$patient) { header("Location: finance.php?view=registrations&msg=invalid_patient"); exit; }
+    mysqli_query($conn, "UPDATE users SET status = 'Active' WHERE id = '$pid' AND role = 'Patient'");
     mysqli_query($conn, "INSERT INTO billing (patient_id, amount, bill_type, payment_status) VALUES ('$pid', '$amount', 'Registration', 'Paid')");
     $new_bill_id = mysqli_insert_id($conn); 
     header("Location: finance.php?view=registrations&msg=activated&print_id=$new_bill_id"); 
