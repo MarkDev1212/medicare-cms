@@ -9,8 +9,8 @@ $error_msg = '';
 
 // Check if already logged in (redirect to prevent double login)
 if (isset($_SESSION['user_id'])) {
-    if ($_SESSION['role'] === 'Admin') header("Location: admin.php");
-    elseif ($_SESSION['role'] === 'Doctor') header("Location: doctor.php");
+    if ($_SESSION['role'] === 'Admin') header("Location: ../staffs/admin.php");
+    elseif ($_SESSION['role'] === 'Doctor') header("Location: ../staffs/doctor.php");
     // ... add others as needed
 }
 
@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['role'] = 'Admin'; 
         $_SESSION['fullname'] = 'System Administrator';
         $_SESSION['username'] = 'admin';
-        header("Location: admin.php"); 
+        header("Location: ../staffs/admin.php"); 
         exit;
     }
 
@@ -55,14 +55,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // --- STEP E: CHECK USER ROLE & REDIRECT ---
                 $role = strtolower($user['role']);
                 switch($role) {
-                    case 'admin':          header("Location: admin.php"); break;
-                    case 'doctor':         header("Location: doctor.php"); break;
-                    case 'nurse':          header("Location: nurse.php"); break;
-                    case 'receptionist':   header("Location: receptionist.php"); break;
-                    case 'pharmacist':     header("Location: pharmacist.php"); break;
-                    case 'lab technician': header("Location: lab_technician.php"); break;
-                    case 'finance':        header("Location: finance.php"); break;
-                    case 'patient':        header("Location: patient.php"); break;
+                    case 'admin':          header("Location: ../staffs/admin.php"); break;
+                    case 'doctor':         header("Location: ../staffs/doctor.php"); break;
+                    case 'nurse':          header("Location: ../staffs/nurse.php"); break;
+                    case 'receptionist':   header("Location: ../staffs/receptionist.php"); break;
+                    case 'pharmacist':     header("Location: ../staffs/pharmacist.php"); break;
+                    case 'lab technician': header("Location: ../staffs/lab_technician.php"); break;
+                    case 'finance':        header("Location: ../staffs/finance.php"); break;
+                    case 'patient':        header("Location: ../staffs/patient.php"); break;
                     default:               header("Location: index.php");
                 }
                 exit;

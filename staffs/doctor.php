@@ -1,10 +1,10 @@
 <?php
-require_once 'db.php';
+require_once '../main/db.php';
 if (session_status() === PHP_SESSION_NONE) { session_start(); }
 
 // 1. SECURITY & AUTHORIZATION
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'Doctor') {
-    header("Location: login.php"); exit;
+    header("Location: ../main/login.php"); exit;
 }
 
 $user_id = $_SESSION['user_id'];
@@ -394,7 +394,7 @@ tr.history-row {
         </a>
         <hr class="mx-3 opacity-10 my-3">
         <div class="px-3 pb-5">
-            <a href="logout.php" class="nav-link text-danger p-3 rounded-3">
+            <a href="../main/logout.php" class="nav-link text-danger p-3 rounded-3">
                 <i class="fa fa-power-off me-2"></i> Sign Out
             </a>
         </div>

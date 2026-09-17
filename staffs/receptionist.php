@@ -1,12 +1,12 @@
 <?php
-require_once 'db.php';
+require_once '../main/db.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
 // 1. SECURITY & ROLE ACCESS
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'Receptionist') {
-    header("Location: login.php");
+    header("Location: ../main/login.php");
     exit;
 }
 
@@ -381,7 +381,7 @@ $searchResult = mysqli_query($conn, "SELECT * FROM users WHERE role = 'Patient' 
             <!-- Extra spacing divider -->
             <hr class="mx-3 opacity-10 my-3">
             <div class="px-3 pb-4">
-                <a href="logout.php" class="btn btn-danger w-100 rounded-pill shadow-sm">
+                <a href="../main/logout.php" class="btn btn-danger w-100 rounded-pill shadow-sm">
                     <i class="fa fa-power-off me-2"></i> Logout
                 </a>
             </div>

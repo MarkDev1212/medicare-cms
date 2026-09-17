@@ -1,10 +1,10 @@
 <?php
-require_once 'db.php'; 
+require_once '../main/db.php'; 
 if (session_status() === PHP_SESSION_NONE) { session_start(); }
 
 // 1. SECURITY & ROLE ACCESS
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'Nurse') {
-    header("Location: login.php"); exit;
+    header("Location: ../main/login.php"); exit;
 }
 
 $user_id = $_SESSION['user_id'];
@@ -14,7 +14,7 @@ $view = $_GET['view'] ?? 'dashboard';
 // Change line 14 to:
 $status_check = mysqli_query($conn, "SELECT * FROM users WHERE id = '$user_id'");
 $me = mysqli_fetch_assoc($status_check);
-if ($me['status'] !== 'Active') { session_destroy(); header("Location: login.php?error=inactive"); exit; }
+if ($me['status'] !== 'Active') { session_destroy(); header("Location: ../main/login.php?error=inactive"); exit; }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($_POST['action'] === 'update_nurse_profile') {
@@ -379,7 +379,7 @@ $finished_count = mysqli_num_rows($history);
     <i class="fa fa-user-circle me-2"></i> My Account  </a>
             
               <hr class="mx-4 opacity-10">
-            <a href="logout.php" class="nav-link text-danger"><i class="fa fa-power-off me-2"></i> Sign Out</a>
+            <a href="../main/logout.php" class="nav-link text-danger"><i class="fa fa-power-off me-2"></i> Sign Out</a>
         </nav>
     </aside>
 

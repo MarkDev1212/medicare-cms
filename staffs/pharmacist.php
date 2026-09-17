@@ -1,10 +1,10 @@
 <?php
-require_once 'db.php'; 
+require_once '../main/db.php'; 
 if (session_status() === PHP_SESSION_NONE) { session_start(); }
 
 // 1. SECURITY & ACCESS CONTROL
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'Pharmacist') {
-    header("Location: login.php"); exit;
+    header("Location: ../main/login.php"); exit;
 }
 
 // 2. DEFINE GLOBAL VARIABLES
@@ -223,7 +223,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     <i class="fa fa-user-cog me-2"></i> My Profile
 </a>
             <hr class="mx-4 opacity-10">
-            <a href="logout.php" class="nav-link text-danger mt-auto mb-4"><i class="fa fa-power-off me-2"></i> Logout</a>
+            <a href="../main/logout.php" class="nav-link text-danger mt-auto mb-4"><i class="fa fa-power-off me-2"></i> Logout</a>
         </nav>
     </aside>
 

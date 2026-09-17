@@ -1,10 +1,10 @@
 <?php
-require_once 'db.php'; 
+require_once '../main/db.php'; 
 if (session_status() === PHP_SESSION_NONE) { session_start(); }
 
 // 1. SECURITY & ACCESS CONTROL
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'Lab Technician') {
-    header("Location: login.php"); exit;
+    header("Location: ../main/login.php"); exit;
 }
 
 $user_id = $_SESSION['user_id'];
@@ -294,7 +294,7 @@ if ($view === 'reports') {
             <a href="lab_technician.php?view=reports" class="nav-link <?= $view=='reports'?'active':'' ?>"><i class="fa fa-comments me-2"></i> Chat with Admin</a>
             <a href="lab_technician.php?view=profile" class="nav-link <?= $view=='profile'?'active':'' ?>"><i class="fa fa-user-cog me-2"></i> Profile</a>
             <hr class="mx-4 opacity-10">
-            <a href="logout.php" class="nav-link text-danger"><i class="fa fa-power-off me-2"></i> Logout</a>
+            <a href="../main/logout.php" class="nav-link text-danger"><i class="fa fa-power-off me-2"></i> Logout</a>
         </nav>
     </aside>
 

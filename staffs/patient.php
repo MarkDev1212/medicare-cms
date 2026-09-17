@@ -1,5 +1,5 @@
 <?php
-require_once 'db.php'; 
+require_once '../main/db.php'; 
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -9,7 +9,7 @@ if (session_status() === PHP_SESSION_NONE) {
 // 1. ENHANCED SECURITY CHECK
 // ==========================================
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'Patient') {
-    header("Location: login.php");
+    header("Location: ../main/login.php");
     exit;
 }
 
@@ -20,7 +20,7 @@ $user_data = mysqli_fetch_assoc($status_check);
 
 if (!$user_data || $user_data['status'] !== 'Active') {
     session_destroy();
-    header("Location: login.php?error=account_not_active");
+    header("Location: ../main/login.php?error=account_not_active");
     exit;
 }
 
@@ -149,7 +149,7 @@ $aptResult = mysqli_query($conn, $aptQuery);
             <a href="patient.php?view=profile" class="nav-link <?= $view=='profile'?'active':'' ?>"><i class="fa fa-user-shield me-2"></i> Account Security</a>
         </nav>
  <hr class="mx-3 opacity-10 my-3">
-        <div class="p-4"><a href="logout.php" class="btn btn-outline-danger w-100 rounded-pill"><i class="fa fa-power-off me-2"></i> Log Out</a></div>
+        <div class="p-4"><a href="../main/logout.php" class="btn btn-outline-danger w-100 rounded-pill"><i class="fa fa-power-off me-2"></i> Log Out</a></div>
     </aside>
 
     <main class="main-content">

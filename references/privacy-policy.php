@@ -59,7 +59,7 @@ if ($isLoggedIn) {
         </a>
         <div class="ms-auto">
             <ul class="navbar-nav flex-row align-items-center">
-                <li class="nav-item d-none d-md-block"><a class="nav-link px-3" href="index.php">Home</a></li>
+                <li class="nav-item d-none d-md-block"><a class="nav-link px-3" href="../main/index.php">Home</a></li>
                 <li class="nav-item"><a class="nav-link px-2 px-sm-3" href="features.php">Services</a></li>        
             </ul>
         </div>
@@ -128,7 +128,7 @@ if ($isLoggedIn) {
     <div class="container text-center">
         <h6 class="text-white fw-bold mb-3">MediCare Specialized Hospital</h6>
         <div class="d-flex justify-content-center gap-3 mb-4">
-            <a href="index.php">Home</a>
+            <a href="../main/index.php">Home</a>
             <a href="features.php">Services</a>
             <a href="security-standards.php">Security</a>
             <a href="system-status.php">Status</a>

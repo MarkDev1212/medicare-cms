@@ -82,7 +82,7 @@ if ($isLoggedIn) {
         </a>
         <div class="ms-auto">
             <ul class="navbar-nav flex-row align-items-center">
-                <li class="nav-item d-none d-md-block"><a class="nav-link px-3" href="index.php">Home</a></li>
+                <li class="nav-item d-none d-md-block"><a class="nav-link px-3" href="../main/index.php">Home</a></li>
                 <li class="nav-item"><a class="nav-link px-2 px-sm-3" href="features.php">Services</a></li>
                 <li class="nav-item"><a class="btn btn-primary btn-header rounded-pill px-3 shadow-sm" href="<?= $dashboardLink ?>"><?= $isLoggedIn ? 'Dashboard' : 'Login' ?></a></li>
             </ul>
@@ -164,7 +164,7 @@ if ($isLoggedIn) {
     <div class="container text-center">
         <h6 class="text-white fw-bold mb-3">MediCare CMS Security Office</h6>
         <div class="d-flex justify-content-center gap-3 mb-4">
-            <a href="index.php">Home</a>
+            <a href="../main/index.php">Home</a>
             <a href="features.php">Our Tech</a>
             <a href="privacy-policy.php">Privacy</a>
             <a href="system-status.php">System Status</a>

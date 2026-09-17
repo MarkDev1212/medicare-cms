@@ -85,10 +85,10 @@ if ($isLoggedIn) {
         </a>
         <div class="ms-auto">
             <ul class="navbar-nav flex-row align-items-center">
-                <li class="nav-item d-none d-sm-block"><a class="nav-link px-3" href="index.php">Home</a></li>
+                <li class="nav-item d-none d-sm-block"><a class="nav-link px-3" href="../main/index.php">Home</a></li>
                 <li class="nav-item"><a class="nav-link px-2 px-sm-3" href="features.php">Services</a></li>
                 <!-- <li class="nav-item"><a class="btn btn-outline-primary btn-header rounded-pill px-3 mx-1" href="register.php">Join</a></li> -->
-                <li class="nav-item"><a class="btn btn-primary btn-header rounded-pill px-3 shadow-sm" href="login.php">login</a></li>
+                <li class="nav-item"><a class="btn btn-primary btn-header rounded-pill px-3 shadow-sm" href="../main/login.php">login</a></li>
             </ul>
         </div>
     </div>
@@ -193,7 +193,7 @@ if ($isLoggedIn) {
     <div class="container text-center">
         <h6 class="text-white fw-bold mb-3">MediCare System Operations Center</h6>
         <div class="d-flex justify-content-center gap-3 mb-4">
-            <a href="index.php">Home</a>
+            <a href="../main/index.php">Home</a>
             <a href="privacy-policy.php">Privacy</a>
             <a href="security-standards.php">Security</a>
         </div>
