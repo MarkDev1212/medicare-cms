@@ -83,8 +83,11 @@ if (isset($_POST['action']) && $_POST['action'] === 'assign_doctor') {
 
     // Create check-in record
     $sql = "INSERT INTO appointments (patient_id, doctor_id, status, appointment_date) VALUES ('$pid', '$did', 'Checked In', NOW())";
-    mysqli_query($conn, $sql);
-    header("Location: receptionist.php?view=search&msg=checkedin");
+    if (mysqli_query($conn, $sql)) {
+        header("Location: receptionist.php?view=search&msg=checkedin");
+    } else {
+        header("Location: receptionist.php?view=search&msg=checkin_failed");
+    }
     exit;
 }
 
@@ -535,6 +538,14 @@ $searchResult = mysqli_query($conn, "SELECT * FROM users WHERE role = 'Patient' 
                     </div>
                 <?php elseif (($_GET['msg'] ?? '') === 'invalid_patient'): ?>
                     <div class="alert alert-danger rounded-4 shadow-sm">Invalid patient or doctor selection.</div>
+                <?php elseif (($_GET['msg'] ?? '') === 'checkedin'): ?>
+                    <div class="alert alert-success rounded-4 shadow-sm" role="status">
+                        <i class="fa fa-check-circle me-2"></i>Patient checked in successfully.
+                    </div>
+                <?php elseif (($_GET['msg'] ?? '') === 'checkin_failed'): ?>
+                    <div class="alert alert-danger rounded-4 shadow-sm" role="alert">
+                        Patient check-in could not be completed. Please try again.
+                    </div>
                 <?php endif; ?>
                 <div class="d-flex justify-content-between align-items-center mb-4">
                     <h3 class="fw-bold mb-0">Patient Management</h3>
