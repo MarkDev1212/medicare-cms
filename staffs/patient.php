@@ -93,9 +93,10 @@ $historyQuery = "SELECT mh.*, u.full_name as doctor_name FROM medical_history mh
                  ORDER BY mh.created_at DESC";
 $historyResult = mysqli_query($conn, $historyQuery);
 
-// B. FIX: Define $prescriptionsResult (Structured Sync Data)
-// We join with the users table to get the Doctor's Name automatically
-$prescriptionsResult = mysqli_query($conn, "SELECT p.*, u.full_name as doctor_name 
+// B. Fetch patient-visible prescription details without diagnosis
+$prescriptionsResult = mysqli_query($conn, "SELECT p.id, p.patient_id, p.doctor_id,
+                                                   p.special_instructions, p.advice, p.status, p.created_at,
+                                                   u.full_name as doctor_name
                                             FROM prescriptions p
                                             JOIN users u ON p.doctor_id = u.id
                                             WHERE p.patient_id = '$patient_id' 
@@ -335,8 +336,7 @@ $aptResult = mysqli_query($conn, $aptQuery);
                     <div class="card-header bg-white py-3">
                         <div class="d-flex justify-content-between align-items-center">
                             <h6 class="fw-bold mb-0 text-primary">
-                                <i class="fa fa-file-prescription me-2"></i>
-                                Diagnosis: <?= htmlspecialchars($row['diagnosis']) ?>
+                                <i class="fa fa-file-prescription me-2"></i>Prescription details
                             </h6>
                             <span class="badge bg-light text-dark border">
                                 <?= date('d M, Y', strtotime($row['created_at'])) ?>
@@ -344,37 +344,53 @@ $aptResult = mysqli_query($conn, $aptQuery);
                         </div>
                     </div>
                     <div class="card-body">
-                        <table class="table table-sm table-hover">
-                            <thead class="table-light">
-                                <tr class="small text-uppercase">
-                                    <th>Medicine</th>
-                                    <th>Strength</th>
-                                    <th>Dosage</th>
-                                    <th>Freq</th>
-                                    <th>Qty</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php 
-                                $p_id = $row['id'];
-                                $items = mysqli_query($conn, "SELECT * FROM prescription_items WHERE prescription_id = '$p_id'");
-                                while($item = mysqli_fetch_assoc($items)): 
-                                ?>
-                                    <tr>
-                                        <td class="fw-bold"><?= htmlspecialchars($item['medicine_name']) ?></td>
-                                        <td><?= htmlspecialchars($item['strength']) ?></td>
-                                        <td><?= htmlspecialchars($item['dosage']) ?></td>
-                                        <td><?= htmlspecialchars($item['frequency']) ?></td>
-                                        <td class="text-danger fw-bold"><?= htmlspecialchars($item['qty']) ?></td>
-                                    </tr>
-                                <?php endwhile; ?>
-                            </tbody>
-                        </table>
-                        
-                        <div class="mt-3 p-2 bg-light rounded">
-                            <small class="text-muted d-block fw-bold">ADVICE / INSTRUCTIONS:</small>
-                            <p class="small mb-0 italic"><?= htmlspecialchars($row['advice'] ?? $row['special_instructions']) ?></p>
-                        </div>
+                        <?php
+                        $p_id = $row['id'];
+                        $items = mysqli_query($conn, "SELECT * FROM prescription_items WHERE prescription_id = '$p_id'");
+                        ?>
+                        <?php if ($items && mysqli_num_rows($items) > 0): ?>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover">
+                                    <thead class="table-light">
+                                        <tr class="small text-uppercase">
+                                            <th>Medicine</th>
+                                            <th>Strength</th>
+                                            <th>Dosage</th>
+                                            <th>Frequency</th>
+                                            <th>Route</th>
+                                            <th>Duration</th>
+                                            <th>Qty</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php while($item = mysqli_fetch_assoc($items)): ?>
+                                            <tr>
+                                                <td class="fw-bold"><?= htmlspecialchars($item['medicine_name']) ?></td>
+                                                <td><?= htmlspecialchars($item['strength']) ?></td>
+                                                <td><?= htmlspecialchars($item['dosage']) ?></td>
+                                                <td><?= htmlspecialchars($item['frequency']) ?></td>
+                                                <td><?= htmlspecialchars($item['route']) ?></td>
+                                                <td><?= htmlspecialchars($item['duration']) ?></td>
+                                                <td class="text-danger fw-bold"><?= htmlspecialchars($item['qty']) ?></td>
+                                            </tr>
+                                        <?php endwhile; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php if (!empty($row['special_instructions'])): ?>
+                            <div class="mt-3 p-2 bg-light rounded">
+                                <small class="text-muted d-block fw-bold">SPECIAL INSTRUCTIONS:</small>
+                                <p class="small mb-0"><?= nl2br(htmlspecialchars($row['special_instructions'])) ?></p>
+                            </div>
+                        <?php endif; ?>
+                        <?php if (!empty($row['advice'])): ?>
+                            <div class="mt-3 p-2 bg-light rounded">
+                                <small class="text-muted d-block fw-bold">PATIENT ADVICE:</small>
+                                <p class="small mb-0"><?= nl2br(htmlspecialchars($row['advice'])) ?></p>
+                            </div>
+                        <?php endif; ?>
                     </div>
                     <div class="card-footer bg-white border-0 text-end pb-3">
                         <small class="text-muted">Prescribed by: <strong>Dr. <?= htmlspecialchars($row['doctor_name']) ?></strong></small>
