@@ -422,6 +422,12 @@ $finished_count = mysqli_num_rows($history);
 
         <!-- WAITING QUEUE -->
         <?php elseif ($view === 'queue'): ?>
+            <?php if (isset($_GET['msg']) && $_GET['msg'] === 'recorded'): ?>
+                <div class="alert alert-success rounded-4 border-0 shadow-sm" role="status">
+                    Vitals recorded successfully.
+                </div>
+            <?php endif; ?>
+
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <h2 class="fw-bold">Ready for Examination</h2>
                 <span class="text-muted small">Only checked-in patients appear here.</span>
