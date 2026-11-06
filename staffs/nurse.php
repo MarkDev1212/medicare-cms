@@ -89,13 +89,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 // --- SEND REPORT TO ADMIN ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'send_admin_report') {
-    $title = mysqli_real_escape_string($conn, $_POST['report_title']);
-    $msg   = mysqli_real_escape_string($conn, $_POST['message']);
-
-    $sql = "INSERT INTO staff_reports (user_id, report_title, message) VALUES ('$user_id', '$title', '$msg')";
-    if (mysqli_query($conn, $sql)) {
-        header("Location: nurse.php?view=reports&msg=sent"); exit;
-    }
+    $result = save_staff_report($conn, $user_id, $_POST['report_title'] ?? '', $_POST['message'] ?? '', $_FILES['report_files'] ?? []);
+    header("Location: nurse.php?view=reports&msg=$result");
+    exit;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'save_vitals') {
@@ -502,6 +498,7 @@ $finished_count = mysqli_num_rows($history);
 
        <!-- REPORT VIEW -->
         <?php elseif ($view === 'reports'): ?>
+            <?= staff_report_status_alert($_GET['msg'] ?? '') ?>
             <div class="hero-nurse report-bg shadow-lg mb-4">
                 <div class="hero-overlay-image-graph"></div>
                 <div class="position-relative" style="z-index: 2;">
@@ -509,10 +506,6 @@ $finished_count = mysqli_num_rows($history);
                     <p class="fs-5 opacity-75">Submit official staff reports to the administration.</p>
                 </div>
             </div>
-
-            <?php if(isset($_GET['msg']) && $_GET['msg'] === 'sent'): ?>
-                <div class="alert alert-success rounded-4 border-0 shadow-sm">Report successfully delivered to Admin.</div>
-            <?php endif; ?>
 
             <div class="row g-4">
                 <!-- Right Side: Interactive "Send to Admin" Form -->
@@ -523,7 +516,7 @@ $finished_count = mysqli_num_rows($history);
                         
                         <div class="position-relative">
                             <h5 class="fw-bold mb-3"><i class="fa fa-paper-plane me-2 text-primary"></i>Send Official Staff Report</h5>
-                            <form method="POST">
+                            <form method="POST" enctype="multipart/form-data">
                                 <input type="hidden" name="action" value="send_admin_report">
                                 <div class="mb-3">
                                     <label class="small fw-bold text-muted">Report Subject</label>
@@ -531,7 +524,13 @@ $finished_count = mysqli_num_rows($history);
                                 </div>
                                 <div class="mb-3">
                                     <label class="small fw-bold text-muted">Report Content</label>
-                                    <textarea name="message" class="form-control" rows="5" placeholder="Type your detailed report to admin here..." required></textarea>
+                                    <textarea name="message" class="form-control" rows="5" placeholder="Type your detailed report to admin here..."></textarea>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="small fw-bold text-muted">Attach files</label>
+                                    <input type="file" name="report_files[]" class="form-control" multiple
+                                        accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp">
+                                    <small class="form-text text-muted">Up to 10 PDF, Word, Excel, or image files, 10 MB each.</small>
                                 </div>
                                 <button type="submit" class="btn btn-primary w-100 py-3 rounded-pill fw-bold shadow-sm">
                                     Submit to Admin

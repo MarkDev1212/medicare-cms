@@ -62,10 +62,8 @@ if (isset($_POST['action']) && $_POST['action'] === 'delete_order') {
 
 // --- HANDLE REPORTS (PRESERVED) ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'submit_report') {
-    $title = mysqli_real_escape_string($conn, $_POST['title']);
-    $msg = mysqli_real_escape_string($conn, $_POST['message']);
-    mysqli_query($conn, "INSERT INTO staff_reports (user_id, report_title, message, status, is_read) VALUES ('$user_id', '$title', '$msg', 'Sent', 0)");
-    header("Location: pharmacist.php?view=reports&msg=sent"); exit;
+    $result = save_staff_report($conn, $user_id, $_POST['title'] ?? '', $_POST['message'] ?? '', $_FILES['report_files'] ?? []);
+    header("Location: pharmacist.php?view=reports&msg=$result"); exit;
 }
 
 // ==========================================
@@ -485,19 +483,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 
 <?php elseif ($view === 'reports'): ?>
+    <?= staff_report_status_alert($_GET['msg'] ?? '') ?>
     <div class="d-flex justify-content-between align-items-center mb-4">
         <h3 class="fw-bold mb-0 text-navy">Pharmacy Communications</h3>
         <button class="btn btn-primary rounded-pill px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#newReportModal">
             <i class="fa fa-plus me-2"></i> New Admin Report
         </button>
     </div>
-
-    <?php if (isset($_GET['msg'])): ?>
-        <div class="alert alert-success border-0 shadow-sm rounded-4 py-2 small mb-4">
-            <i class="fa fa-check-circle me-2"></i> 
-            <?= $_GET['msg'] == 'sent' ? 'Report sent to admin successfully.' : 'History entry removed.' ?>
-        </div>
-    <?php endif; ?>
 
     <div class="row">
         <div class="col-12">
@@ -522,8 +514,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                         </div>
                         <div class="card-body p-4 pt-0">
                             <div class="p-3 bg-light rounded-3 mb-3 text-secondary italic">
-                                "<?= nl2br(htmlspecialchars($r['message'])) ?>"
+                                "<?= staff_report_message_html($r['message']) ?>"
                             </div>
+                            <?php [, $report_attachments] = split_staff_report_attachments($r['message']); ?>
+                            <?= staff_report_attachments_html($r['id'], $report_attachments) ?>
 
                             <?php if (!empty($r['admin_response'])): ?>
                                 <div class="p-4 rounded-4 border-start border-4 border-primary" style="background: #eff6ff;">
@@ -551,7 +545,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 <div class="modal fade" id="newReportModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <!-- Make sure the method is POST -->
-        <form class="modal-content border-0 rounded-4 shadow-lg" method="POST" action="pharmacist.php?view=reports">
+        <form class="modal-content border-0 rounded-4 shadow-lg" method="POST" enctype="multipart/form-data" action="pharmacist.php?view=reports">
             
             <!-- This hidden input is the MOST IMPORTANT part -->
             <input type="hidden" name="action" value="submit_report">
@@ -567,7 +561,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 </div>
                 <div class="mb-0">
                     <label class="small fw-bold mb-1">Message Details</label>
-                    <textarea name="message" class="form-control" rows="5" placeholder="Explain the issue..." required></textarea>
+                    <textarea name="message" class="form-control" rows="5" placeholder="Explain the issue..."></textarea>
+                </div>
+                <div class="mb-0">
+                    <label class="small fw-bold mb-1">Attach files</label>
+                    <input type="file" name="report_files[]" class="form-control" multiple
+                        accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp">
+                    <small class="form-text text-muted">Up to 10 PDF, Word, Excel, or image files, 10 MB each.</small>
                 </div>
             </div>
             <div class="modal-footer border-0 p-4 pt-0">

@@ -93,18 +93,8 @@ if (isset($_POST['action']) && $_POST['action'] === 'assign_doctor') {
 
 // --- HANDLE REPORT SUBMISSION ---
 if (isset($_POST['action']) && $_POST['action'] === 'submit_report') {
-    $sender_id = $_SESSION['user_id'];
-    $title = mysqli_real_escape_string($conn, $_POST['title']);
-    $message = mysqli_real_escape_string($conn, $_POST['message']);
-
-    $query = "INSERT INTO staff_reports (user_id, report_title, message, status) 
-              VALUES ('$sender_id', '$title', '$message', 'Sent')";
-
-    if (mysqli_query($conn, $query)) {
-        header("Location: receptionist.php?view=reports&msg=report_sent");
-    } else {
-        header("Location: receptionist.php?view=reports&msg=error");
-    }
+    $result = save_staff_report($conn, $_SESSION['user_id'], $_POST['title'] ?? '', $_POST['message'] ?? '', $_FILES['report_files'] ?? []);
+    header("Location: receptionist.php?view=reports&msg=$result");
     exit;
 }
 // Handle "Hiding" Logic (instead of actual delete)
@@ -625,9 +615,21 @@ $searchResult = mysqli_query($conn, "SELECT id, full_name, phone, status FROM us
                     </div>
 
                     <?php if (isset($_GET['msg'])): ?>
-                        <?php if ($_GET['msg'] === 'report_sent'): ?>
+                        <?php if (in_array($_GET['msg'], ['sent', 'report_sent'], true)): ?>
                             <div class="alert alert-success border-0 shadow-sm rounded-4 mb-4">
                                 <i class="fa fa-check-circle me-2"></i> Your report has been sent to the Admin successfully.
+                            </div>
+                        <?php elseif ($_GET['msg'] === 'invalid_report'): ?>
+                            <div class="alert alert-warning border-0 shadow-sm rounded-4 mb-4">
+                                Enter a report title and either a message or at least one attachment.
+                            </div>
+                        <?php elseif ($_GET['msg'] === 'invalid_upload'): ?>
+                            <div class="alert alert-danger border-0 shadow-sm rounded-4 mb-4">
+                                Attach up to 10 valid PDF, Word, Excel, or image files, each no larger than 10 MB.
+                            </div>
+                        <?php elseif ($_GET['msg'] === 'upload_error' || $_GET['msg'] === 'error'): ?>
+                            <div class="alert alert-danger border-0 shadow-sm rounded-4 mb-4">
+                                The report could not be saved. Please try again.
                             </div>
                         <?php elseif ($_GET['msg'] === 'deleted'): ?>
                             <div class="alert alert-info border-0 shadow-sm rounded-4 mb-4">
@@ -672,9 +674,26 @@ $searchResult = mysqli_query($conn, "SELECT id, full_name, phone, status FROM us
                                                 </span>
                                             </div>
 
-                                            <p class="text-secondary bg-light p-3 rounded-3 mb-3">
-                                                <?= nl2br(htmlspecialchars($r['message'])) ?>
-                                            </p>
+                                            <?php [$report_message, $report_attachments] = split_staff_report_attachments($r['message']); ?>
+                                            <?php if ($report_message !== ''): ?>
+                                                <p class="text-secondary bg-light p-3 rounded-3 mb-3">
+                                                    <?= nl2br(htmlspecialchars($report_message)) ?>
+                                                </p>
+                                            <?php endif; ?>
+                                            <?php if ($report_attachments): ?>
+                                                <div class="mb-3">
+                                                    <strong class="small text-muted">Attachments</strong>
+                                                    <ul class="list-unstyled mb-0 mt-2">
+                                                        <?php foreach ($report_attachments as $attachment_index => $attachment): ?>
+                                                            <li>
+                                                                <a href="download_report_attachment.php?report_id=<?= (int)$r['id'] ?>&amp;index=<?= (int)$attachment_index ?>">
+                                                                    <i class="fa fa-paperclip me-1"></i><?= htmlspecialchars($attachment['name']) ?>
+                                                                </a>
+                                                            </li>
+                                                        <?php endforeach; ?>
+                                                    </ul>
+                                                </div>
+                                            <?php endif; ?>
 
                                             <?php if (!empty($r['admin_response'])): ?>
                                                 <div
@@ -864,7 +883,38 @@ $searchResult = mysqli_query($conn, "SELECT id, full_name, phone, status FROM us
         </div>
     </div>
 
-
+    <div class="modal fade" id="newReportModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <form class="modal-content border-0 rounded-4 shadow" method="POST" enctype="multipart/form-data">
+                <div class="modal-header text-white" style="background:var(--navy)">
+                    <h5 class="modal-title fw-bold"><i class="fa fa-file-alt me-2"></i>Send Report to Admin</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <input type="hidden" name="action" value="submit_report">
+                    <div class="mb-3">
+                        <label for="reportTitle" class="form-label fw-bold">Report title</label>
+                        <input type="text" class="form-control" id="reportTitle" name="title" maxlength="255" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="reportMessage" class="form-label fw-bold">Message</label>
+                        <textarea class="form-control" id="reportMessage" name="message" rows="5"
+                            placeholder="Describe the report or leave blank when sending attachments only."></textarea>
+                    </div>
+                    <div class="mb-2">
+                        <label for="reportFiles" class="form-label fw-bold">Attach files</label>
+                        <input type="file" class="form-control" id="reportFiles" name="report_files[]" multiple
+                            accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp">
+                        <div class="form-text">Up to 10 files, 10 MB each. PDF, Word, Excel, JPG, PNG, GIF, or WEBP.</div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 px-4 pb-4">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4"><i class="fa fa-paper-plane me-2"></i>Send Report</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
 
     <!-- SECTION: HIDDEN MEDICAL CARD FOR PRINTING -->

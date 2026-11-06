@@ -58,15 +58,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 
     if ($_POST['action'] === 'submit_report') {
-        $title = mysqli_real_escape_string($conn, trim($_POST['title'] ?? ''));
-        $message = mysqli_real_escape_string($conn, trim($_POST['message'] ?? ''));
-
-        if ($title !== '' && $message !== '') {
-            mysqli_query($conn, "INSERT INTO staff_reports (user_id, report_title, message, status, is_read)
-                                 VALUES ('$user_id', '$title', '$message', 'Sent', 0)");
-        }
-
-        header("Location: lab_technician.php?view=reports&msg=sent");
+        $result = save_staff_report($conn, $user_id, $_POST['title'] ?? '', $_POST['message'] ?? '', $_FILES['report_files'] ?? []);
+        header("Location: lab_technician.php?view=reports&msg=$result");
         exit;
     }
 
@@ -479,6 +472,7 @@ if ($view === 'reports') {
     </div>
 
         <?php elseif ($view === 'reports'): ?>
+            <?= staff_report_status_alert($_GET['msg'] ?? '') ?>
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <div>
                     <h2 class="fw-bold mb-1">Chat with Admin</h2>
@@ -488,13 +482,6 @@ if ($view === 'reports') {
                     <i class="fa fa-plus me-2"></i> New Message
                 </button>
             </div>
-
-            <?php if (isset($_GET['msg'])): ?>
-                <div class="alert alert-success border-0 shadow-sm rounded-4 py-2 mb-4">
-                    <i class="fa fa-check-circle me-2"></i>
-                    <?= $_GET['msg'] === 'sent' ? 'Your message was sent to the admin.' : 'The conversation was hidden from your view.' ?>
-                </div>
-            <?php endif; ?>
 
             <?php if ($my_reports && mysqli_num_rows($my_reports) > 0): ?>
                 <?php while ($report = mysqli_fetch_assoc($my_reports)): ?>
@@ -520,8 +507,10 @@ if ($view === 'reports') {
 
                             <div class="p-3 bg-light rounded-3 mb-3">
                                 <div class="small fw-bold text-muted mb-1">You</div>
-                                <?= nl2br(htmlspecialchars($report['message'])) ?>
+                                <?= staff_report_message_html($report['message']) ?>
                             </div>
+                            <?php [, $report_attachments] = split_staff_report_attachments($report['message']); ?>
+                            <?= staff_report_attachments_html($report['id'], $report_attachments) ?>
 
                             <?php if (!empty($report['admin_response'])): ?>
                                 <div class="p-3 rounded-3 border-start border-4 border-primary" style="background:#eff6ff;">
@@ -620,7 +609,7 @@ if ($view === 'reports') {
     <?php if ($view === 'reports'): ?>
     <div class="modal fade" id="newReportModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <form class="modal-content border-0 shadow-lg rounded-4" method="POST">
+            <form class="modal-content border-0 shadow-lg rounded-4" method="POST" enctype="multipart/form-data">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title fw-bold"><i class="fa fa-comments me-2"></i>Message Admin</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
@@ -633,7 +622,13 @@ if ($view === 'reports') {
                     </div>
                     <div>
                         <label class="small fw-bold text-muted">MESSAGE</label>
-                        <textarea name="message" class="form-control" rows="5" placeholder="Write your message to the admin..." required></textarea>
+                        <textarea name="message" class="form-control" rows="5" placeholder="Write your message to the admin..."></textarea>
+                    </div>
+                    <div class="mb-0">
+                        <label class="small fw-bold text-muted">ATTACH FILES</label>
+                        <input type="file" name="report_files[]" class="form-control" multiple
+                            accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp">
+                        <small class="form-text text-muted">Up to 10 PDF, Word, Excel, or image files, 10 MB each.</small>
                     </div>
                 </div>
                 <div class="modal-footer border-0 p-4 pt-0">

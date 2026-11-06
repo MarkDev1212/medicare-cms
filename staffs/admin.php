@@ -899,8 +899,25 @@ $admin_reports = mysqli_query($conn, "SELECT r.*, u.full_name FROM staff_reports
                                         <hr class="mt-0">
                                         <div class="mb-4">
                                             <label class="badge bg-light text-dark mb-2">Staff Message:</label>
-                                            <p class="text-secondary p-3 bg-light rounded-3">
-                                                <?= nl2br(htmlspecialchars($row['message'])) ?></p>
+                                            <?php [$report_message, $report_attachments] = split_staff_report_attachments($row['message']); ?>
+                                            <?php if ($report_message !== ''): ?>
+                                                <p class="text-secondary p-3 bg-light rounded-3">
+                                                    <?= nl2br(htmlspecialchars($report_message)) ?></p>
+                                            <?php endif; ?>
+                                            <?php if ($report_attachments): ?>
+                                                <div class="p-3 bg-light rounded-3">
+                                                    <strong class="small text-muted">Attachments</strong>
+                                                    <ul class="list-unstyled mb-0 mt-2">
+                                                        <?php foreach ($report_attachments as $attachment_index => $attachment): ?>
+                                                            <li>
+                                                                <a href="download_report_attachment.php?report_id=<?= (int)$report_id ?>&amp;index=<?= (int)$attachment_index ?>">
+                                                                    <i class="fa fa-paperclip me-1"></i><?= htmlspecialchars($attachment['name']) ?>
+                                                                </a>
+                                                            </li>
+                                                        <?php endforeach; ?>
+                                                    </ul>
+                                                </div>
+                                            <?php endif; ?>
                                         </div>
 
                                         <div class="bg-primary bg-opacity-10 p-4 rounded-4 border border-primary border-opacity-25">

@@ -140,10 +140,8 @@ if (isset($_POST['action']) && $_POST['action'] === 'order_followup') {
 
 // --- SUBMIT STAFF REPORT ---
 if (isset($_POST['submit_staff_report'])) {
-    $title = mysqli_real_escape_string($conn, $_POST['report_title']);
-    $message = mysqli_real_escape_string($conn, $_POST['message']);
-    mysqli_query($conn, "INSERT INTO staff_reports (user_id, report_title, message, status) VALUES ('$user_id', '$title', '$message', 'Sent')");
-    header("Location: doctor.php?view=reports&msg=report_sent"); exit;
+    $result = save_staff_report($conn, $user_id, $_POST['report_title'] ?? '', $_POST['message'] ?? '', $_FILES['report_files'] ?? []);
+    header("Location: doctor.php?view=reports&msg=$result"); exit;
 }
 
 // --- DELETE OWN REPORT (Doctor Only) ---
@@ -799,17 +797,14 @@ function filterHistory() {
 </style>
 
 <?php elseif ($view === 'reports'): ?>
+<?= staff_report_status_alert($_GET['msg'] ?? '') ?>
 <div class="row">
     <!-- LEFT SIDE: Compose Report -->
     <div class="col-md-5">
         <div class="card border-0 shadow-sm p-4 rounded-4">
             <h4 class="fw-bold mb-4">Compose Report</h4>
             
-            <?php if(isset($success_msg)): ?>
-                <div class="alert alert-success border-0 small"><?= $success_msg ?></div>
-            <?php endif; ?>
-
-            <form method="POST">
+            <form method="POST" enctype="multipart/form-data">
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-secondary">REPORT TITLE</label>
                     <input type="text" name="report_title" class="form-control" placeholder="Brief subject of the report" required>
@@ -817,7 +812,14 @@ function filterHistory() {
 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-secondary">DETAILED MESSAGE</label>
-                    <textarea name="message" class="form-control" rows="6" placeholder="Describe the issue or update for the admin..." required></textarea>
+                    <textarea name="message" class="form-control" rows="6" placeholder="Describe the issue or update for the admin..."></textarea>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold text-secondary">ATTACH FILES</label>
+                    <input type="file" name="report_files[]" class="form-control" multiple
+                        accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp">
+                    <small class="form-text text-muted">Up to 10 PDF, Word, Excel, or image files, 10 MB each.</small>
                 </div>
 
                 <button type="submit" name="submit_staff_report" class="btn btn-primary w-100 py-2 fw-bold shadow-sm">
@@ -868,8 +870,10 @@ function filterHistory() {
                                     
                                     <div class="mb-3">
                                         <label class="text-uppercase fw-bold text-muted" style="font-size: 0.65rem;">My Message:</label>
-                                        <p class="small text-secondary mb-0"><?= nl2br(htmlspecialchars($r['message'])) ?></p>
+                                        <p class="small text-secondary mb-0"><?= staff_report_message_html($r['message']) ?></p>
                                     </div>
+                                    <?php [, $report_attachments] = split_staff_report_attachments($r['message']); ?>
+                                    <?= staff_report_attachments_html($r['id'], $report_attachments) ?>
 
                                     <!-- ADMIN RESPONSE BOX -->
                                     <?php if (!empty($admin_reply)): ?>

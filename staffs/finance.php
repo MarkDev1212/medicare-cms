@@ -98,15 +98,9 @@ if (isset($_POST['change_password'])) {
 
 // 6. ACTION: SEND REPORT TO ADMIN
 if (isset($_POST['send_staff_report'])) {
-    $title = mysqli_real_escape_string($conn, $_POST['report_title']);
-    $msg = mysqli_real_escape_string($conn, $_POST['message']);
-    
-    $insert_sql = "INSERT INTO staff_reports (user_id, report_title, message, status, hidden_by_user) 
-                   VALUES ('$user_id', '$title', '$msg', 'pending', 0)";
-    
-    if (mysqli_query($conn, $insert_sql)) {
-        $report_success = "Your report has been submitted to the admin.";
-    }
+    $result = save_staff_report($conn, $user_id, $_POST['report_title'] ?? '', $_POST['message'] ?? '', $_FILES['report_files'] ?? []);
+    header("Location: finance.php?view=reports&msg=$result");
+    exit;
 }
 
 // 7. ACTION: HIDE REPORT (Soft Delete)
@@ -621,6 +615,7 @@ $total_rev = $revenue;
 
 <?php elseif ($view === 'reports'): ?>
 <div class="container-fluid p-4">
+    <?= staff_report_status_alert($_GET['msg'] ?? '') ?>
     <div class="row g-4">
         
         <!-- LEFT COLUMN: Compose -->
@@ -633,13 +628,7 @@ $total_rev = $revenue;
                     <h5 class="fw-bold mb-0">Compose New Report</h5>
                 </div>
 
-                <?php if(isset($report_success)): ?>
-                    <div class="alert alert-success border-0 small py-2 mb-3 shadow-sm">
-                        <i class="fa fa-check-circle me-2"></i> <?= $report_success ?>
-                    </div>
-                <?php endif; ?>
-
-                <form method="POST">
+                <form method="POST" enctype="multipart/form-data">
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-muted text-uppercase">Subject / Title</label>
                         <input type="text" name="report_title" class="form-control bg-light border-0 py-2" placeholder="e.g., Request for New Ledger Access" required>
@@ -647,7 +636,14 @@ $total_rev = $revenue;
 
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-muted text-uppercase">Detailed Message</label>
-                        <textarea name="message" class="form-control bg-light border-0" rows="6" placeholder="Provide full details for the admin..." required></textarea>
+                        <textarea name="message" class="form-control bg-light border-0" rows="6" placeholder="Provide full details for the admin..."></textarea>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Attach files</label>
+                        <input type="file" name="report_files[]" class="form-control" multiple
+                            accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp">
+                        <small class="form-text text-muted">Up to 10 PDF, Word, Excel, or image files, 10 MB each.</small>
                     </div>
 
                     <button type="submit" name="send_staff_report" class="btn btn-primary w-100 py-2 fw-bold rounded-3 shadow-sm">
@@ -694,8 +690,10 @@ $total_rev = $revenue;
                                     </div>
 
                                     <div class="p-2 bg-white rounded-3 small text-secondary mb-3">
-                                        <?= nl2br(htmlspecialchars($row['message'])) ?>
+                                        <?= staff_report_message_html($row['message']) ?>
                                     </div>
+                                    <?php [, $report_attachments] = split_staff_report_attachments($row['message']); ?>
+                                    <?= staff_report_attachments_html($row['id'], $report_attachments) ?>
 
                                     <!-- ADMIN RESPONSE -->
                                     <?php if (!empty($row['admin_response'])): ?>
