@@ -183,7 +183,7 @@ $doctorQuery = mysqli_query($conn, "SELECT id, full_name, department FROM users
 
 // Manage Patients / Search Logic
 $q = isset($_GET['q']) ? mysqli_real_escape_string($conn, $_GET['q']) : '';
-$searchResult = mysqli_query($conn, "SELECT * FROM users WHERE role = 'Patient' AND (full_name LIKE '%$q%' OR phone LIKE '%$q%') ORDER BY id DESC LIMIT 15");
+$searchResult = mysqli_query($conn, "SELECT id, full_name, phone, status FROM users WHERE role = 'Patient' AND (full_name LIKE '%$q%' OR phone LIKE '%$q%') ORDER BY id DESC LIMIT 15");
 
 ?>
 
@@ -573,7 +573,6 @@ $searchResult = mysqli_query($conn, "SELECT * FROM users WHERE role = 'Patient' 
                                     <td class="ps-4">
                                         <div class="fw-bold text-dark search-name"><?= htmlspecialchars($row['full_name']) ?>
                                         </div>
-                                        <div class="small text-muted">@<?= $row['username'] ?></div>
                                     </td>
                                     <td class="search-phone"><?= $row['phone'] ?></td>
                                     <td>
