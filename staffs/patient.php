@@ -106,7 +106,8 @@ $prescriptionsResult = mysqli_query($conn, "SELECT p.id, p.patient_id, p.doctor_
 $aptQuery = "SELECT a.*, u.full_name as doctor_name FROM appointments a 
              JOIN users u ON a.doctor_id = u.id 
              WHERE a.patient_id = '$patient_id' AND a.status != 'Avoided' 
-             ORDER BY appointment_date DESC";
+             ORDER BY CASE WHEN a.appointment_date >= NOW() THEN 0 ELSE 1 END,
+                      a.appointment_date ASC";
 $aptResult = mysqli_query($conn, $aptQuery);
 
 ?>
@@ -271,7 +272,8 @@ $aptResult = mysqli_query($conn, $aptQuery);
 <!-- 3. APPOINTMENTS VIEW -->
 <?php elseif ($view === 'appointments'): ?>
     <div class="card card-custom p-4">
-        <h4 class="fw-bold mb-4">Your Appointment History</h4>
+        <h4 class="fw-bold mb-2">Your Appointments</h4>
+        <p class="text-muted mb-4">Upcoming appointments are shown first. Appointments scheduled by your doctor appear here.</p>
         <div class="table-responsive">
             <table class="table table-hover align-middle">
                 <thead>
@@ -292,7 +294,11 @@ $aptResult = mysqli_query($conn, $aptQuery);
                             <tr>
                                 <td>Dr. <?= htmlspecialchars($a['doctor_name']) ?></td>
                                 <td><?= date('d M Y - h:i A', strtotime($a['appointment_date'])) ?></td>
-                                <td><span class="badge bg-success rounded-pill"><?= $a['status'] ?></span></td>
+                                <td>
+                                    <span class="badge <?= $isPassed ? 'bg-secondary' : 'bg-success' ?> rounded-pill">
+                                        <?= htmlspecialchars($a['status']) ?>
+                                    </span>
+                                </td>
                                 <td class="text-end">
                                     <?php if($isPassed): ?>
                                         <a href="patient.php?view=appointments&action=avoid_appt&id=<?= $a['id'] ?>" 

@@ -131,11 +131,39 @@ if (isset($_POST['action']) && $_POST['action'] === 'send_to_lab') {
 
 // --- SCHEDULE FOLLOW-UP ---
 if (isset($_POST['action']) && $_POST['action'] === 'order_followup') {
-    $pid = mysqli_real_escape_string($conn, $_POST['patient_id']);
-    $f_date = mysqli_real_escape_string($conn, $_POST['followup_date']);
-    $sql_fup = "INSERT INTO appointments (patient_id, doctor_id, appointment_date, status) VALUES ('$pid', '$user_id', '$f_date', 'Scheduled')";
-    mysqli_query($conn, $sql_fup);
-    header("Location: doctor.php?view=queue&msg=followup_set"); exit;
+    $pid = (int)($_POST['patient_id'] ?? 0);
+    $date_input = trim($_POST['followup_date'] ?? '');
+    $followup_date = DateTime::createFromFormat('!Y-m-d\TH:i', $date_input);
+    $date_errors = DateTime::getLastErrors();
+    $valid_date = $followup_date
+        && $followup_date->format('Y-m-d\TH:i') === $date_input
+        && ($date_errors === false || ($date_errors['warning_count'] === 0 && $date_errors['error_count'] === 0))
+        && $followup_date > new DateTime();
+
+    if ($pid <= 0 || !$valid_date) {
+        header("Location: doctor.php?view=queue&msg=followup_invalid");
+        exit;
+    }
+
+    $patient_check = mysqli_prepare($conn, "SELECT id FROM users WHERE id = ? AND role = 'Patient'");
+    mysqli_stmt_bind_param($patient_check, "i", $pid);
+    mysqli_stmt_execute($patient_check);
+    $patient_exists = mysqli_stmt_get_result($patient_check);
+    if (!$patient_exists || mysqli_num_rows($patient_exists) === 0) {
+        header("Location: doctor.php?view=queue&msg=followup_invalid");
+        exit;
+    }
+
+    $f_date = $followup_date->format('Y-m-d H:i:s');
+    $insert_followup = mysqli_prepare($conn, "INSERT INTO appointments (patient_id, doctor_id, appointment_date, status) VALUES (?, ?, ?, 'Scheduled')");
+    mysqli_stmt_bind_param($insert_followup, "iis", $pid, $user_id, $f_date);
+    if (mysqli_stmt_execute($insert_followup)) {
+        header("Location: doctor.php?view=queue&msg=followup_set");
+    } else {
+        error_log("Failed to schedule patient appointment: " . mysqli_stmt_error($insert_followup));
+        header("Location: doctor.php?view=queue&msg=followup_error");
+    }
+    exit;
 }
 
 // --- SUBMIT STAFF REPORT ---
@@ -454,6 +482,14 @@ if ($hour < 12) {
         </span>
     </div>
 
+    <?php if (($_GET['msg'] ?? '') === 'followup_set'): ?>
+        <div class="alert alert-success border-0 shadow-sm rounded-4">Appointment scheduled and added to the patient's appointment list.</div>
+    <?php elseif (($_GET['msg'] ?? '') === 'followup_invalid'): ?>
+        <div class="alert alert-warning border-0 shadow-sm rounded-4">Choose a valid patient and a future appointment date and time.</div>
+    <?php elseif (($_GET['msg'] ?? '') === 'followup_error'): ?>
+        <div class="alert alert-danger border-0 shadow-sm rounded-4">The appointment could not be scheduled. Please try again.</div>
+    <?php endif; ?>
+
     <!-- 1. SUCCESS MESSAGE: Displayed after doctor finalizes a visit -->
     <?php if(isset($_GET['msg']) && $_GET['msg'] === 'rx_sent'): ?>
         <div class="alert alert-success border-0 shadow-sm rounded-4 p-3 mb-4 d-flex align-items-center animate__animated animate__fadeIn">
@@ -564,7 +600,7 @@ Pls: <?= htmlspecialchars($vitals['pulse'] ?? '--') ?> bpm
     
     <button class="btn btn-warning w-100 rounded-pill small fw-bold text-dark" 
             onclick='openFollowUp(<?= $p['id'] ?>, "<?= $p['full_name'] ?>")'>
-        <i class="fa fa-calendar-plus me-1"></i> Set Follow-up
+        <i class="fa fa-calendar-plus me-1"></i> Schedule Appointment
     </button>
 </div>
                     </div>
@@ -1361,11 +1397,12 @@ function filterHistory() {
             <input type="hidden" name="action" value="order_followup">
             <input type="hidden" name="patient_id" id="fup_pid">
             <div class="modal-header bg-warning text-dark p-4">
-                <h5 class="fw-bold mb-0">Follow-up: <span id="fup_pname"></span></h5>
+                <h5 class="fw-bold mb-0">Schedule Appointment: <span id="fup_pname"></span></h5>
             </div>
             <div class="modal-body p-4">
-                <label class="small fw-bold text-muted mb-2">Requested Return Date</label>
-                <input type="datetime-local" name="followup_date" class="form-control bg-light py-3 border-0" required>
+                <label class="small fw-bold text-muted mb-2">Appointment Date &amp; Time</label>
+                <input type="datetime-local" name="followup_date" id="followup_date"
+                    class="form-control bg-light py-3 border-0" required>
             </div>
             <div class="modal-footer border-0 p-4">
                 <button type="submit" class="btn btn-dark w-100 rounded-pill py-3 fw-bold">Schedule Appointment</button>
@@ -1395,6 +1432,11 @@ function filterHistory() {
     function openFollowUp(pid, name) {
         document.getElementById('fup_pid').value = pid;
         document.getElementById('fup_pname').innerText = name;
+        const minimum = new Date(Date.now() + 60000);
+        minimum.setSeconds(0, 0);
+        const localMinimum = new Date(minimum.getTime() - minimum.getTimezoneOffset() * 60000)
+            .toISOString().slice(0, 16);
+        document.getElementById('followup_date').min = localMinimum;
         fModal.show();
     }
 </script>
