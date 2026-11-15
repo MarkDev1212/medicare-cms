@@ -489,7 +489,7 @@ $finished_count = mysqli_num_rows($history);
                         <div class="col-4 small"><strong>PULSE</strong><br><?= $v['pulse'] ?> bpm</div>
                     </div>
                     <div class="bg-light p-2 rounded small">
-                        <strong>Symptoms:</strong> <?= htmlspecialchars($v['symptoms']) ?>
+                        <strong>Symptoms:</strong> <?= htmlspecialchars($v['symptoms'] ?? 'Not recorded') ?>
                     </div>
                 </div>
             </div>
