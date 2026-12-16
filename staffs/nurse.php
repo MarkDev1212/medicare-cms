@@ -137,7 +137,7 @@ $waitingList = mysqli_query($conn, "SELECT a.id as apt_id, a.appointment_date, u
 
 // B. History of Vitals recorded today
 $today = date('Y-m-d');
-$history = mysqli_query($conn, "SELECT v.*, u.full_name FROM vitals v JOIN users u ON v.patient_id = u.id WHERE DATE(v.recorded_at) = '$today' ORDER BY v.recorded_at DESC");
+$history = mysqli_query($conn, "SELECT v.*, u.full_name, u.emergency_priority FROM vitals v JOIN users u ON v.patient_id = u.id WHERE DATE(v.recorded_at) = '$today' ORDER BY v.recorded_at DESC");
 
 // Stats
 $pending_count = mysqli_num_rows($waitingList);
@@ -486,7 +486,12 @@ $finished_count = mysqli_num_rows($history);
                     </a>
 
                     <div class="d-flex justify-content-between border-bottom pb-2 mb-3">
-                        <h6 class="fw-bold mb-0 text-primary"><?= $v['full_name'] ?></h6>
+                        <h6 class="fw-bold mb-0 text-primary">
+                            <?= htmlspecialchars($v['full_name']) ?>
+                            <?php if (!empty($v['emergency_priority'])): ?>
+                                <span class="badge bg-danger rounded-pill ms-1">EMERGENCY</span>
+                            <?php endif; ?>
+                        </h6>
                         <small class="text-muted"><?= date('h:i A', strtotime($v['recorded_at'])) ?></small>
                     </div>
                     

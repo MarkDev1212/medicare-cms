@@ -307,7 +307,7 @@ $all_history = mysqli_query($conn, "SELECT p.id, p.patient_id, p.doctor_id, p.di
                                                FROM prescription_items pi
                                                WHERE pi.prescription_id = p.id
                                            ), '') AS prescription,
-                                           p.id AS prescription_id, p.created_at, u.full_name
+                                           p.id AS prescription_id, p.created_at, u.full_name, u.emergency_priority
                                     FROM prescriptions p
                                     JOIN users u ON p.patient_id = u.id
                                     WHERE p.doctor_id = '$user_id'
@@ -780,6 +780,9 @@ Pls: <?= htmlspecialchars($vitals['pulse'] ?? '--') ?> bpm
                             <div>
                                 <i class="fa fa-user-md me-2 text-primary"></i>
                                 <span class="fw-bold text-dark fs-5"><?= htmlspecialchars($patientName) ?></span>
+                                <?php if (!empty($visits[0]['emergency_priority'])): ?>
+                                    <span class="badge bg-danger rounded-pill ms-2">EMERGENCY PRIORITY</span>
+                                <?php endif; ?>
                             </div>
                             <span class="badge bg-primary rounded-pill"><?= count($visits) ?> Record(s)</span>
                         </div>

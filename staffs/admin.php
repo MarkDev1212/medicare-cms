@@ -687,7 +687,7 @@ $admin_reports = mysqli_query($conn, "SELECT r.*, u.full_name FROM staff_reports
                     <tbody>
                         <?php
                         // FILTER QUERY BASED ON VIEW
-                        $query = ($view === 'staff') ? "SELECT * FROM users WHERE role != 'Patient' ORDER BY id DESC" : "SELECT * FROM users WHERE role = 'Patient' ORDER BY id DESC";
+                        $query = ($view === 'staff') ? "SELECT * FROM users WHERE role != 'Patient' ORDER BY id DESC" : "SELECT * FROM users WHERE role = 'Patient' ORDER BY emergency_priority DESC, id DESC";
                         $res = mysqli_query($conn, $query);
 
                         if (mysqli_num_rows($res) > 0):
@@ -696,6 +696,9 @@ $admin_reports = mysqli_query($conn, "SELECT r.*, u.full_name FROM staff_reports
                                 <tr>
                                     <td>
                                         <div class="fw-bold"><?= htmlspecialchars($u['full_name']) ?></div>
+                                        <?php if ($view === 'patients' && !empty($u['emergency_priority'])): ?>
+                                            <span class="badge bg-danger rounded-pill"><i class="fa fa-triangle-exclamation me-1"></i>EMERGENCY</span>
+                                        <?php endif; ?>
                                         <code class="text-primary small">@<?= htmlspecialchars($u['username']) ?></code>
                                     </td>
 

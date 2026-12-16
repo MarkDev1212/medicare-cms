@@ -151,20 +151,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 // 3. DATA PREPARATION
 // ==========================================
 
-$sql_pending = "SELECT lr.*, u.full_name, u.gender, d.full_name as doctor_name 
+$sql_pending = "SELECT lr.*, u.full_name, u.gender, u.emergency_priority, d.full_name as doctor_name 
                 FROM lab_requests lr 
                 JOIN users u ON lr.patient_id = u.id 
                 JOIN users d ON lr.doctor_id = d.id 
                 WHERE lr.status = 'Pending' 
-                ORDER BY lr.created_at ASC";
+                ORDER BY u.emergency_priority DESC, lr.created_at ASC";
 // Change your query to include 'Pending Payment' and 'Paid'
 // 1. CORRECTED: Worklist Query (Fixed the "full_name" error and keeps cards visible)
 $pendingQueue = mysqli_query($conn, "
-    SELECT lr.*, u.full_name, u.gender 
+    SELECT lr.*, u.full_name, u.gender, u.emergency_priority
     FROM lab_requests lr
     JOIN users u ON lr.patient_id = u.id 
     WHERE lr.status IN ('Pending', 'Pending Payment', 'Paid') 
-    ORDER BY lr.created_at DESC
+    ORDER BY u.emergency_priority DESC, lr.created_at DESC
 ");
 
 // Update the count 
@@ -446,7 +446,12 @@ if ($view === 'reports') {
                         <small class="text-muted"><?= date('h:i A', strtotime($r['created_at'])) ?></small>
                     </div>
 
-                    <h5 class="fw-bold mb-1"><?= $r['full_name'] ?></h5>
+                    <h5 class="fw-bold mb-1">
+                        <?= htmlspecialchars($r['full_name']) ?>
+                        <?php if (!empty($r['emergency_priority'])): ?>
+                            <span class="badge bg-danger rounded-pill ms-1">EMERGENCY</span>
+                        <?php endif; ?>
+                    </h5>
                     <p class="text-muted small mb-3">ID: #PAT-<?= $r['patient_id'] ?> • Test: <strong><?= $r['test_name'] ?></strong></p>
                     
                     <div class="mt-auto">
