@@ -122,7 +122,7 @@ if (isset($_POST['action']) && $_POST['action'] === 'save_user') {
     }
 
     if (mysqli_query($conn, $query)) {
-        header("Location: admin.php?view=users&msg=success");
+        header("Location: admin.php?view=staff&msg=" . (!empty($id) ? "updated" : "success"));
     } else {
         die("Error: " . mysqli_error($conn));
     }
@@ -652,6 +652,24 @@ $admin_reports = mysqli_query($conn, "SELECT r.*, u.full_name FROM staff_reports
                     </button>
                 <?php endif; ?>
             </div>
+
+            <?php if (isset($_GET['msg']) && $_GET['msg'] === 'success'): ?>
+                <div class="alert alert-success border-0 shadow-sm rounded-4 mb-4 d-flex align-items-center"
+                    role="alert" id="staffSuccessAlert">
+                    <i class="fa fa-check-circle fs-4 me-3"></i>
+                    <div><strong>Staff registered successfully!</strong> The new staff account is now in the directory.</div>
+                    <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"
+                        aria-label="Close"></button>
+                </div>
+            <?php elseif (isset($_GET['msg']) && $_GET['msg'] === 'updated'): ?>
+                <div class="alert alert-success border-0 shadow-sm rounded-4 mb-4 d-flex align-items-center"
+                    role="alert" id="staffUpdatedAlert">
+                    <i class="fa fa-check-circle fs-4 me-3"></i>
+                    <div><strong>Staff account updated successfully!</strong></div>
+                    <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"
+                        aria-label="Close"></button>
+                </div>
+            <?php endif; ?>
 
             <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
                 <table class="table table-hover align-middle mb-0">
