@@ -254,7 +254,7 @@ $queue = mysqli_query($conn, "SELECT a.id as apt_id, a.status as apt_status, u.*
     JOIN users u ON a.patient_id = u.id
     WHERE a.doctor_id = '$user_id'
     AND a.status IN ('Vitals Taken', 'Waiting for Lab')
-    ORDER BY FIELD(a.status, 'Waiting for Lab', 'Vitals Taken'), a.appointment_date ASC");
+    ORDER BY u.emergency_priority DESC, FIELD(a.status, 'Waiting for Lab', 'Vitals Taken'), a.appointment_date ASC");
 
 
 // Handle Report Deletion
@@ -607,6 +607,11 @@ if ($hour < 12) {
                         <!-- Patient Info Section -->
                         <div class="col-md-3">
                             <h5 class="fw-bold mb-1"><?= $p['full_name'] ?></h5>
+                            <?php if (!empty($p['emergency_priority'])): ?>
+                                <span class="badge bg-danger rounded-pill mb-2">
+                                    <i class="fa fa-triangle-exclamation me-1"></i>EMERGENCY PRIORITY
+                                </span><br>
+                            <?php endif; ?>
                             <?php if($isReturning): ?>
                                 <span class="badge bg-success rounded-pill mb-2 animate__animated animate__flash animate__infinite">
                                     <i class="fa fa-flask me-1"></i> LAB RESULTS READY

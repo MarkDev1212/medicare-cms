@@ -133,7 +133,7 @@ $waitingList = mysqli_query($conn, "SELECT a.id as apt_id, a.appointment_date, u
                                     AND '$nurse_department' <> ''
                                     AND TRIM(d.department) <> ''
                                     AND LOWER(TRIM(d.department)) = LOWER('$nurse_department')
-                                    ORDER BY a.appointment_date ASC");
+                                    ORDER BY u.emergency_priority DESC, a.appointment_date ASC");
 
 // B. History of Vitals recorded today
 $today = date('Y-m-d');
@@ -432,7 +432,7 @@ $finished_count = mysqli_num_rows($history);
             <div class="card stat-card overflow-hidden">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
-                        <tr><th>Check-in Time</th><th>Patient Name</th><th>Phone</th><th>Gender</th><th>Action</th></tr>
+                        <tr><th>Check-in Time</th><th>Patient Name</th><th>Clinical Priority</th><th>Phone</th><th>Gender</th><th>Action</th></tr>
                     </thead>
                    <tbody>
     <?php if(mysqli_num_rows($waitingList) > 0): ?>
@@ -440,6 +440,13 @@ $finished_count = mysqli_num_rows($history);
         <tr>
             <td class="small"><?= date('h:i A', strtotime($p['appointment_date'])) ?></td>
             <td><strong><?= htmlspecialchars($p['full_name']) ?></strong></td>
+            <td>
+                <?php if (!empty($p['emergency_priority'])): ?>
+                    <span class="badge bg-danger rounded-pill"><i class="fa fa-triangle-exclamation me-1"></i>EMERGENCY</span>
+                <?php else: ?>
+                    <span class="badge bg-secondary-subtle text-secondary rounded-pill">Standard</span>
+                <?php endif; ?>
+            </td>
             <td><?= $p['phone'] ?></td>
             <!-- The FIX: Added '??' fallback to handle missing gender data -->
             <td><?= htmlspecialchars($p['gender'] ?? 'N/A') ?></td>
@@ -453,7 +460,7 @@ $finished_count = mysqli_num_rows($history);
         </tr>
         <?php endwhile; ?>
     <?php else: ?>
-        <tr><td colspan="5" class="text-center py-5 text-muted">The queue is currently empty.</td></tr>
+        <tr><td colspan="6" class="text-center py-5 text-muted">The queue is currently empty.</td></tr>
     <?php endif; ?>
 </tbody>
                 </table>

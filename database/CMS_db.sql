@@ -32,6 +32,7 @@ CREATE TABLE `users` (
   `phone` VARCHAR(30) DEFAULT NULL,
   `address` TEXT DEFAULT NULL,
   `emergency_contact` VARCHAR(255) DEFAULT NULL,
+  `emergency_priority` TINYINT(1) NOT NULL DEFAULT 0,
   `username` VARCHAR(100) NOT NULL,
   `password` VARCHAR(255) NOT NULL,
   `role` VARCHAR(50) NOT NULL,
